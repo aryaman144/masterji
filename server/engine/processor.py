@@ -59,7 +59,8 @@ from server.voice.frames import (
 )
 from server.voice.state import EXAMINER, SessionState, state_event
 
-STT_FLUSH_SECS = 1.2  # after the tap: wait this long at most for the STT's last final
+STT_FLUSH_SECS = 1.2  # after the tap: wait this long at most for the STT's first final
+STT_SETTLE_SECS = 0.15  # after a post-tap final: finalize once the STT is quiet this long
 
 
 def idea_label(idea) -> str:
@@ -220,12 +221,16 @@ class EngineProcessor(FrameProcessor):
             self._flush_task.cancel()
         self._flush_task = None
 
-    async def _flush_after_close(self, reason: str) -> None:
+    async def _flush_after_close(self, reason: str, secs: float = STT_FLUSH_SECS) -> None:
         try:
-            await asyncio.sleep(STT_FLUSH_SECS)
+            await asyncio.sleep(secs)
             await self._finalize(reason)
         except asyncio.CancelledError:
             pass
+
+    def _arm_flush(self, secs: float) -> None:
+        self._cancel_flush()
+        self._flush_task = asyncio.create_task(self._flush_after_close(self._closing_reason, secs))
 
     async def _finalize(self, reason: str) -> None:
         if self._flush_task is not asyncio.current_task():
@@ -249,8 +254,10 @@ class EngineProcessor(FrameProcessor):
             if not self._asm.is_open:
                 logger.info(f"late STT segment dropped after turn {self._asm.turn_id}")
             return
-        if self._closing_turn_id:  # first final after the tap: the turn is complete
-            await self._finalize(self._closing_reason)
+        if self._closing_turn_id:
+            # After the tap a realtime STT may still send several finals for this turn; close
+            # once it has been quiet for STT_SETTLE_SECS so all of them land in one turn.
+            self._arm_flush(STT_SETTLE_SECS)
             return
         await self._send(
             Caption(role="student", text=self._asm.text(), final=False, turn_id=self._asm.turn_id)
@@ -332,8 +339,7 @@ class EngineProcessor(FrameProcessor):
             return
         if isinstance(frame, TurnClosedFrame):
             self._closing_turn_id, self._closing_reason = frame.turn_id, frame.reason
-            self._cancel_flush()
-            self._flush_task = asyncio.create_task(self._flush_after_close(frame.reason))
+            self._arm_flush(STT_FLUSH_SECS)
             return
         if isinstance(frame, InterruptedFrame):
             self._store.mark_partial(self.session_id, frame.examiner_turn_id)

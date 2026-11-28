@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from pipecat.frames.frames import ControlFrame, DataFrame
+from pipecat.frames.frames import ControlFrame, DataFrame, SystemFrame
 
 
 @dataclass
@@ -18,23 +18,25 @@ class TurnLimitFrame(ControlFrame):
 
 
 @dataclass
-class TurnOpenedFrame(DataFrame):
+class TurnOpenedFrame(SystemFrame):
     """Turn processor -> engine: a student turn opened (after VADUserStartedSpeakingFrame)."""
 
     turn_id: str = ""
 
 
 @dataclass
-class TurnClosedFrame(DataFrame):
-    """Turn processor -> engine: the turn closed. Pushed *before* VADUserStoppedSpeakingFrame,
-    so a segmented STT's final always reaches the engine after it."""
+class TurnClosedFrame(SystemFrame):
+    """Turn processor -> engine: the turn closed. A SystemFrame pushed *before*
+    VADUserStoppedSpeakingFrame (also a SystemFrame), so it cannot be overtaken and a segmented
+    STT's final (a data frame) always reaches the engine after it. As a DataFrame it was
+    overtaken, and every turn waited the full STT flush timeout."""
 
     turn_id: str = ""
     reason: str = "tap"  # tap | silence | cap
 
 
 @dataclass
-class InterruptedFrame(DataFrame):
+class InterruptedFrame(SystemFrame):
     """Turn processor -> engine: the examiner line on the floor was cut by a tap."""
 
     generation_id: int = 0

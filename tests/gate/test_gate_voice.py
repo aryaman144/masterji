@@ -36,6 +36,8 @@ def test_sample_viva_end_to_end(client, monkeypatch):
     assert len(finals) == 5
     assert [e["turn_id"] for e in finals] == ["s1", "s2", "s3", "s4", "s5"]
     assert {"session_ready", "idea_status", "timing", "audio_end", "report_ready"} <= set(types)
+    stt = [e["ms"] for e in seen if e["type"] == "timing" and e["stage"] == "stt_final"]
+    assert stt and max(stt) < 500  # the turn closes on the STT's final, not on the flush timeout
     statuses = {e["idea_id"]: e["status"] for e in seen if e["type"] == "idea_status"}
     assert statuses == {
         "photosynthesis": "shown_unaided",
