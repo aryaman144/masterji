@@ -32,8 +32,10 @@ def test_sample_viva_end_to_end(client, monkeypatch):
         seen += wait_for(ws, lambda e: e["type"] == "report_ready")
         seen += wait_for(ws, lambda e: e["type"] == "audio_end")  # closing line finished
     types = [e["type"] for e in seen]
-    assert sum(1 for e in seen if e["type"] == "caption" and e["role"] == "student") == 5
-    assert {"idea_status", "timing", "audio_end", "report_ready"} <= set(types)
+    finals = [e for e in seen if e["type"] == "caption" and e["role"] == "student" and e["final"]]
+    assert len(finals) == 5
+    assert [e["turn_id"] for e in finals] == ["s1", "s2", "s3", "s4", "s5"]
+    assert {"session_ready", "idea_status", "timing", "audio_end", "report_ready"} <= set(types)
     statuses = {e["idea_id"]: e["status"] for e in seen if e["type"] == "idea_status"}
     assert statuses == {
         "photosynthesis": "shown_unaided",

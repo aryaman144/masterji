@@ -1,10 +1,17 @@
-"""Pipecat wrapper around VivaMachine. Owner: Aryaman."""
+"""Pipecat wrapper around VivaMachine. Owner: Aryaman.
 
+The only place StudentTurns reach the machine (plan Task 3b). Every STT final inside one tap
+window goes through the TurnAssembler, so the judge runs once per turn whatever the STT does.
+Turns and examiner lines are written as they happen; the machine is snapshotted after every
+step so a reconnect resumes (D18); the session record is written on finish (D6).
+"""
+
+import asyncio
 import time
-import uuid
 
 from loguru import logger
 from pipecat.frames.frames import (
+    ErrorFrame,
     Frame,
     InputTransportMessageFrame,
     OutputTransportMessageUrgentFrame,
@@ -18,16 +25,18 @@ from contracts.ws_events.ws_events import (
     Caption,
     ClientTiming,
     Error,
+    IdeaLabel,
     IdeaStatus,
     PlaybackDone,
     ReportReady,
     SessionParams,
+    SessionReady,
     SessionStart,
-    State,
     TextAnswer,
     Timing,
     parse_client_event,
 )
+from server.engine import repair
 from server.engine.machine import (
     Action,
     Finish,
@@ -40,28 +49,66 @@ from server.engine.machine import (
 )
 from server.engine.store import GapStore
 from server.engine.types_provisional import VivaPack
-from server.voice.frames import NudgeFrame, TurnLimitFrame
-from server.voice.state import TurnState
+from server.voice.assembler import StudentTurn, TurnAssembler
+from server.voice.frames import (
+    InterruptedFrame,
+    NudgeFrame,
+    TurnClosedFrame,
+    TurnLimitFrame,
+    TurnOpenedFrame,
+)
+from server.voice.state import EXAMINER, SessionState, state_event
+
+STT_FLUSH_SECS = 1.2  # after the tap: wait this long at most for the STT's last final
+
+
+def idea_label(idea) -> str:
+    label = getattr(idea, "label", "") or ""
+    return label or " ".join(idea.text.split()[:4])
 
 
 class EngineProcessor(FrameProcessor):
     def __init__(
         self,
-        state: TurnState,
+        state: SessionState,
+        assembler: TurnAssembler,
         params: SessionParams,
         pack: VivaPack,
         judge: Judge,
         store: GapStore,
         explain_max_secs: float = 90.0,
+        snapshot: tuple[dict, str] | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
         self._s = state
+        self._asm = assembler
         self._p = params
+        self._pack = pack
         self._store = store
-        self.session_id = uuid.uuid4().hex
-        self.machine = VivaMachine(pack, judge, params.talk_language, explain_max_secs)
+        self.session_id = state.session_id
+        self.resumed = snapshot is not None
+        if snapshot is not None:
+            snap, self._last_examiner_text = snapshot
+            self.machine = VivaMachine.restore(
+                pack, judge, snap["machine"], params.talk_language, explain_max_secs
+            )
+            state.student_seq = snap.get("student_seq", 0)
+            state.examiner_seq = snap.get("examiner_seq", 0)
+        else:
+            self._last_examiner_text = ""
+            self.machine = VivaMachine(pack, judge, params.talk_language, explain_max_secs)
         self._gap: SaveGap | None = None
+        self._closing_turn_id = ""
+        self._closing_reason = "tap"
+        self._flush_task: asyncio.Task | None = None
+
+    # ---- output helpers ------------------------------------------------------------
+    async def _send(self, model) -> None:
+        await self.push_frame(OutputTransportMessageUrgentFrame(message=model.model_dump()))
+
+    async def _send_state(self) -> None:
+        await self.push_frame(OutputTransportMessageUrgentFrame(message=state_event(self._s)))
 
     def _record(self, fin: Finish) -> SessionRecord:
         """D6: the only thing the report reads from a finished viva."""
@@ -87,22 +134,44 @@ class EngineProcessor(FrameProcessor):
             finished_at=time.time(),
         )
 
-    async def _send(self, model) -> None:
-        await self.push_frame(OutputTransportMessageUrgentFrame(message=model.model_dump()))
+    def _snapshot(self) -> None:
+        snap = {
+            "machine": self.machine.snapshot(),
+            "student_seq": self._s.student_seq,
+            "examiner_seq": self._s.examiner_seq,
+        }
+        self._store.save_snapshot(self.session_id, snap, self._last_examiner_text)
+
+    async def _say(self, text: str, kind: str) -> None:
+        gen = self._s.examiner_thinking(text)
+        self._last_examiner_text = text
+        await self._send(
+            Caption(
+                role="examiner",
+                text=text,
+                generation_id=gen,
+                turn_id=self._s.examiner_turn_id,
+                kind=kind,
+            )
+        )
+        self._store.save_turn(
+            self.session_id, self._s.examiner_turn_id, "examiner", text, kind, generation_id=gen
+        )
+        await self._send_state()
+        await self.push_frame(TTSSpeakFrame(text=text))
 
     async def _run(self, actions: list[Action]) -> None:
+        # Decide up front, so a very short line cannot finish before Listen is seen.
+        self._s.await_student = any(isinstance(a, Listen) for a in actions)
         for a in actions:
             if isinstance(a, Say):
-                await self._send(
-                    Caption(role="examiner", text=a.text, generation_id=self._s.generation_id)
-                )
-                await self.push_frame(TTSSpeakFrame(text=a.text))
+                await self._say(a.text, a.kind)
             elif isinstance(a, SetIdeaStatus):
-                await self._send(IdeaStatus(idea_id=a.idea_id, status=a.state, quote=a.quote))
+                await self._send(
+                    IdeaStatus(idea_id=a.idea_id, status=a.state, quote=a.quote, turn_id=a.turn_id)
+                )
             elif isinstance(a, Listen):
-                self._s.phase = self.machine.phase
                 await self.push_frame(TurnLimitFrame(max_secs=a.max_secs), FrameDirection.UPSTREAM)
-                await self._send(State(phase=self._s.phase, listening=False, your_turn=True))
             elif isinstance(a, SaveGap):
                 self._gap = a
                 self._store.save(
@@ -110,18 +179,135 @@ class EngineProcessor(FrameProcessor):
                 )
             elif isinstance(a, Finish):
                 self._store.save_session(self._record(a))
-                self._s.phase = "done"
+                self._store.finish_session(self.session_id)
+                self._s.done()
                 await self._send(ReportReady(session_id=self.session_id))
+        self._s.phase = self.machine.phase
+        if self._s.floor != "done":
+            self._snapshot()
 
-    async def _answer(self, text: str) -> None:
-        if self._s.turn_end_at is not None:
-            ms = int((time.monotonic() - self._s.turn_end_at) * 1000)
+    # ---- session start / resume ----------------------------------------------------
+    async def _session_start(self) -> None:
+        ideas = [IdeaLabel(idea_id=i.id, label=idea_label(i)) for i in self._pack.ideas]
+        await self._send(
+            SessionReady(
+                session_id=self.session_id,
+                chapter_id=self._pack.chapter_id,
+                title=self._pack.title,
+                ideas=ideas,
+                resumed=self.resumed,
+            )
+        )
+        if not self.resumed:
+            await self._run(self.machine.start())
+            return
+        for idea_id, st in self.machine.statuses.items():
+            if st != "not_assessed":
+                ev = self.machine.evidence[idea_id]
+                await self._send(
+                    IdeaStatus(idea_id=idea_id, status=st, quote=ev.quote, turn_id=ev.turn_id)
+                )
+        # Re-show the last question without audio, then hand the floor to the student.
+        await self._send(Caption(role="examiner", text=self._last_examiner_text, kind="repeat"))
+        self._s.phase = self.machine.phase
+        self._s.await_student = True
+        if self._s.student_ready():
+            await self._send_state()
+
+    # ---- student turns -------------------------------------------------------------
+    def _cancel_flush(self) -> None:
+        if self._flush_task and not self._flush_task.done():
+            self._flush_task.cancel()
+        self._flush_task = None
+
+    async def _flush_after_close(self, reason: str) -> None:
+        try:
+            await asyncio.sleep(STT_FLUSH_SECS)
+            await self._finalize(reason)
+        except asyncio.CancelledError:
+            pass
+
+    async def _finalize(self, reason: str) -> None:
+        if self._flush_task is not asyncio.current_task():
+            self._cancel_flush()
+        self._flush_task = None
+        turn = self._asm.finalize(reason, self._s.stt_recovery)  # type: ignore[arg-type]
+        self._closing_turn_id = ""
+        if turn is not None:
+            await self._on_student_turn(turn)
+
+    async def _on_transcript(self, frame: TranscriptionFrame) -> None:
+        if not frame.text.strip():
+            return
+        if not frame.finalized:
+            if self._asm.is_open:  # interim hypothesis: live caption only
+                await self._send(
+                    Caption(role="student", text=frame.text, final=False, turn_id=self._asm.turn_id)
+                )
+            return
+        if not self._asm.add(frame.text):
+            if not self._asm.is_open:
+                logger.info(f"late STT segment dropped after turn {self._asm.turn_id}")
+            return
+        if self._closing_turn_id:  # first final after the tap: the turn is complete
+            await self._finalize(self._closing_reason)
+            return
+        await self._send(
+            Caption(role="student", text=self._asm.text(), final=False, turn_id=self._asm.turn_id)
+        )
+
+    async def _on_student_turn(self, turn: StudentTurn) -> None:
+        s = self._s
+        await self._send(Caption(role="student", text=turn.text, turn_id=turn.turn_id))
+        track = s.track
+        kind = repair.classify(
+            turn.text,
+            turn.low_confidence,
+            s.audio_lost_used,
+            last_examiner_had_audio=bool(track and track.sent_chunks > 0),
+        )
+        if not self._store.save_turn(
+            self.session_id, turn.turn_id, "student", turn.text, turn.reason, kind or ""
+        ):
+            return  # already stored: a replayed turn never counts twice
+        if s.turn_end_at is not None:
+            ms = int((time.monotonic() - s.turn_end_at) * 1000)
             await self._send(Timing(stage="stt_final", ms=ms))
+        if kind is not None:
+            await self._repair(kind)
+            return
+        epoch = s.interrupts
         t0 = time.monotonic()
-        actions = await self.machine.on_turn(text)
+        actions = await self.machine.on_turn(turn.text, turn.turn_id)
         await self._send(Timing(stage="engine", ms=int((time.monotonic() - t0) * 1000)))
+        if s.interrupts != epoch:  # the student took the floor while we were judging
+            actions = [a for a in actions if not isinstance(a, (Say, Listen))]
         await self._run(actions)
 
+    async def _repair(self, kind: str) -> None:
+        """Zero follow-ups, no judge, machine untouched (D28 option B)."""
+        if kind == "audio_lost":
+            self._s.audio_lost_used = True
+        if kind == "cant_hear" and self.machine.last_say is not None:
+            text, said_kind = self.machine.last_say.text, "repeat"
+        else:
+            text, said_kind = repair.LINES[self._p.talk_language][kind], "repair"
+        await self._run([Say(text, said_kind), Listen()])
+
+    async def _text_answer(self, text: str) -> None:
+        s = self._s
+        if s.floor == "student_ready":
+            s.student_listening()
+            self._asm.open(s.student_turn_id)
+        if s.floor != "student_listening":
+            return
+        s.student_finalizing()
+        self._asm.open(s.student_turn_id)  # a typed answer replaces any half-heard audio
+        self._asm.add(text)
+        await self._send_state()
+        await self._finalize("text")
+
+    # ---- frames --------------------------------------------------------------------
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         if isinstance(frame, InputTransportMessageFrame):
@@ -131,21 +317,50 @@ class EngineProcessor(FrameProcessor):
                 await self._send(Error(code="bad_event", retryable=False))
                 return
             if isinstance(ev, SessionStart):
-                await self._run(self.machine.start())
+                await self._session_start()
             elif isinstance(ev, TextAnswer):
-                await self._send(Caption(role="student", text=ev.text))
-                await self._answer(ev.text)
+                await self._text_answer(ev.text)
             elif isinstance(ev, PlaybackDone):
-                pass  # examiner audio finished playing in the browser; nothing waits on it yet
+                if self._s.on_playback_done(ev.generation_id):
+                    await self._send_state()
             elif isinstance(ev, ClientTiming):
                 logger.info(f"timing client_first_audio gen={ev.generation_id} ms={ev.ms}")
             return
+        if isinstance(frame, TurnOpenedFrame):
+            self._cancel_flush()
+            self._asm.open(frame.turn_id)
+            return
+        if isinstance(frame, TurnClosedFrame):
+            self._closing_turn_id, self._closing_reason = frame.turn_id, frame.reason
+            self._cancel_flush()
+            self._flush_task = asyncio.create_task(self._flush_after_close(frame.reason))
+            return
+        if isinstance(frame, InterruptedFrame):
+            self._store.mark_partial(self.session_id, frame.examiner_turn_id)
+            return
         if isinstance(frame, TranscriptionFrame):
-            if frame.finalized and frame.text.strip():
-                await self._send(Caption(role="student", text=frame.text))
-                await self._answer(frame.text)
+            await self._on_transcript(frame)
             return  # never let a transcript reach TTS
         if isinstance(frame, NudgeFrame):
-            await self._run(self.machine.nudge())
+            # Spoken inside the open student turn: no new generation, the floor stays.
+            nudge = self.machine.nudge()[0]
+            await self._send(Caption(role="examiner", text=nudge.text, kind="nudge"))
+            await self.push_frame(TTSSpeakFrame(text=nudge.text))
+            return
+        if (
+            isinstance(frame, ErrorFrame)
+            and direction == FrameDirection.UPSTREAM
+            and self._s.floor in EXAMINER
+        ):
+            # TTS failed: the caption already carries the line, so the student can still answer.
+            logger.warning(f"tts error, opening the student turn: {frame.error}")
+            await self._send(Error(code="tts_unavailable", retryable=True))
+            if self._s.student_ready():
+                await self._send_state()
+            await self.push_frame(frame, direction)
             return
         await self.push_frame(frame, direction)
+
+    async def cleanup(self) -> None:
+        self._cancel_flush()
+        await super().cleanup()

@@ -209,6 +209,16 @@
             "default": 0,
             "title": "Generation Id",
             "type": "integer"
+          },
+          "turn_id": {
+            "default": "",
+            "title": "Turn Id",
+            "type": "string"
+          },
+          "kind": {
+            "default": "",
+            "title": "Kind",
+            "type": "string"
           }
         },
         "required": [
@@ -242,6 +252,24 @@
         "title": "Error",
         "type": "object"
       },
+      "IdeaLabel": {
+        "properties": {
+          "idea_id": {
+            "title": "Idea Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idea_id",
+          "label"
+        ],
+        "title": "IdeaLabel",
+        "type": "object"
+      },
       "IdeaStatus": {
         "properties": {
           "type": {
@@ -268,6 +296,11 @@
             "default": "",
             "title": "Quote",
             "type": "string"
+          },
+          "turn_id": {
+            "default": "",
+            "title": "Turn Id",
+            "type": "string"
           }
         },
         "required": [
@@ -275,6 +308,36 @@
           "status"
         ],
         "title": "IdeaStatus",
+        "type": "object"
+      },
+      "Interrupted": {
+        "description": "The examiner was cut by a tap; drop any audio still tagged with generation_id.",
+        "properties": {
+          "type": {
+            "const": "interrupted",
+            "default": "interrupted",
+            "title": "Type",
+            "type": "string"
+          },
+          "generation_id": {
+            "title": "Generation Id",
+            "type": "integer"
+          },
+          "examiner_turn_id": {
+            "title": "Examiner Turn Id",
+            "type": "string"
+          },
+          "partial_text": {
+            "default": "",
+            "title": "Partial Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "generation_id",
+          "examiner_turn_id"
+        ],
+        "title": "Interrupted",
         "type": "object"
       },
       "ReportReady": {
@@ -294,6 +357,49 @@
           "session_id"
         ],
         "title": "ReportReady",
+        "type": "object"
+      },
+      "SessionReady": {
+        "description": "Sent right after session_start (D25): what the viva screen needs to draw its chips.",
+        "properties": {
+          "type": {
+            "const": "session_ready",
+            "default": "session_ready",
+            "title": "Type",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "chapter_id": {
+            "title": "Chapter Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "ideas": {
+            "items": {
+              "$ref": "#/$defs/IdeaLabel"
+            },
+            "title": "Ideas",
+            "type": "array"
+          },
+          "resumed": {
+            "default": false,
+            "title": "Resumed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session_id",
+          "chapter_id",
+          "title",
+          "ideas"
+        ],
+        "title": "SessionReady",
         "type": "object"
       },
       "State": {
@@ -316,6 +422,16 @@
             "default": false,
             "title": "Your Turn",
             "type": "boolean"
+          },
+          "floor": {
+            "default": "",
+            "title": "Floor",
+            "type": "string"
+          },
+          "turn_id": {
+            "default": "",
+            "title": "Turn Id",
+            "type": "string"
           }
         },
         "required": [
@@ -359,6 +475,12 @@
       },
       {
         "$ref": "#/$defs/IdeaStatus"
+      },
+      {
+        "$ref": "#/$defs/SessionReady"
+      },
+      {
+        "$ref": "#/$defs/Interrupted"
       },
       {
         "$ref": "#/$defs/AudioEnd"

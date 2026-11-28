@@ -215,6 +215,48 @@ class VivaMachine:
             return actions + self._finish_check(fixed)
         return actions
 
+    # ---- resume (D18) -----------------------------------------------------------------
+    def snapshot(self) -> dict:
+        """Everything needed to continue this viva after a reconnect; JSON-serialisable."""
+        return {
+            "phase": self.phase,
+            "followups_used": self.followups_used,
+            "statuses": dict(self.statuses),
+            "evidence": {k: [e.quote, e.turn_id, e.phase] for k, e in self.evidence.items()},
+            "gap": self.gap.id if self.gap else None,
+            "last_say": [self._last_say.text, self._last_say.kind] if self._last_say else None,
+            "turns": self._turns,
+            "asked": dict(self._asked),
+            "questions": list(self._questions),
+        }
+
+    @classmethod
+    def restore(
+        cls,
+        pack: VivaPack,
+        judge: Judge,
+        snap: dict,
+        language: str = "hi",
+        explain_max_secs: float = 90.0,
+    ) -> "VivaMachine":
+        m = cls(pack, judge, language, explain_max_secs)
+        m.phase = snap["phase"]
+        m.followups_used = snap["followups_used"]
+        m.statuses.update({k: v for k, v in snap["statuses"].items() if k in m.statuses})
+        for k, (q, t, ph) in snap["evidence"].items():
+            if k in m.evidence:
+                m.evidence[k] = Evidence(q, t, ph)
+        m.gap = m._ideas.get(snap["gap"]) if snap["gap"] else None
+        m._last_say = Say(*snap["last_say"]) if snap["last_say"] else None
+        m._turns = snap["turns"]
+        m._asked = dict(snap["asked"])
+        m._questions = list(snap["questions"])
+        return m
+
+    @property
+    def last_say(self) -> Say | None:
+        return self._last_say
+
     def _finish_check(self, fixed: bool) -> list[Action]:
         self.phase = "done"
         assert self.gap is not None

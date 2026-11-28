@@ -10,9 +10,10 @@ from server.engine.machine import Judge
 from server.engine.processor import EngineProcessor
 from server.engine.store import GapStore
 from server.engine.types_provisional import VivaPack
+from server.voice.assembler import TurnAssembler
 from server.voice.serializer import MasterjiSerializer
 from server.voice.services import make_stt, make_tts
-from server.voice.state import TurnState
+from server.voice.state import SessionState
 from server.voice.timing import TtsMarks
 from server.voice.turns import TapTurnProcessor
 
@@ -25,8 +26,16 @@ def build_worker(
     judge: Judge,
     store: GapStore,
     http: aiohttp.ClientSession | None = None,
+    session_id: str = "",
+    snapshot: tuple[dict, str] | None = None,
 ) -> PipelineWorker:
-    state = TurnState()
+    state = SessionState(
+        session_id=session_id,
+        student_id=params.student_id,
+        chapter_id=params.chapter_id,
+        talk_language=params.talk_language,
+    )
+    assembler = TurnAssembler()
     transport = FastAPIWebsocketTransport(
         websocket=ws,
         params=FastAPIWebsocketParams(
@@ -40,9 +49,18 @@ def build_worker(
     pipeline = Pipeline(
         [
             transport.input(),
-            TapTurnProcessor(state, settings.safety_silence_secs, settings.nudge_secs),
+            TapTurnProcessor(state, assembler, settings.safety_silence_secs, settings.nudge_secs),
             make_stt(settings, params.talk_language, pack.keyterms),
-            EngineProcessor(state, params, pack, judge, store, settings.explain_max_secs),
+            EngineProcessor(
+                state,
+                assembler,
+                params,
+                pack,
+                judge,
+                store,
+                settings.explain_max_secs,
+                snapshot=snapshot,
+            ),
             make_tts(settings, params.talk_language, http),
             TtsMarks(state),
             transport.output(),

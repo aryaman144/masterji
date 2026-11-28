@@ -22,6 +22,7 @@ class SessionParams(BaseModel):
     chapter_id: str
     talk_language: Literal["hi", "en"] = "hi"
     student_id: str
+    session_id: str | None = None  # set on reconnect to resume an active viva (D18)
 
 
 # client -> server
@@ -84,6 +85,9 @@ class State(BaseModel):
     phase: str
     listening: bool
     your_turn: bool = False
+    floor: str = ""  # examiner_thinking | examiner_speaking | student_ready | student_listening
+    # | student_finalizing | done (server/voice/state.py)
+    turn_id: str = ""  # the student turn that is open or about to open
 
 
 class Caption(BaseModel):
@@ -92,6 +96,8 @@ class Caption(BaseModel):
     text: str
     final: bool = True
     generation_id: int = 0
+    turn_id: str = ""  # "s3" for student captions, "e4" for examiner lines
+    kind: str = ""  # greeting | explain | followup | reteach | repeat | nudge | repair | closing
 
 
 class IdeaStatus(BaseModel):
@@ -99,6 +105,32 @@ class IdeaStatus(BaseModel):
     idea_id: str
     status: IdeaState
     quote: str = ""
+    turn_id: str = ""  # turn whose quote earned the state
+
+
+class IdeaLabel(BaseModel):
+    idea_id: str
+    label: str  # short chip text: the pack idea's label, else its first four words
+
+
+class SessionReady(BaseModel):
+    """Sent right after session_start (D25): what the viva screen needs to draw its chips."""
+
+    type: Literal["session_ready"] = "session_ready"
+    session_id: str
+    chapter_id: str
+    title: str
+    ideas: list[IdeaLabel]
+    resumed: bool = False
+
+
+class Interrupted(BaseModel):
+    """The examiner was cut by a tap; drop any audio still tagged with generation_id."""
+
+    type: Literal["interrupted"] = "interrupted"
+    generation_id: int
+    examiner_turn_id: str
+    partial_text: str = ""
 
 
 class AudioEnd(BaseModel):
@@ -127,5 +159,15 @@ class Timing(BaseModel):
 
 def export_schema() -> dict:
     """JSON Schema for both directions; written to ws_events.schema.json for TypeScript codegen."""
-    server = TypeAdapter(State | Caption | IdeaStatus | AudioEnd | ReportReady | Error | Timing)
+    server = TypeAdapter(
+        State
+        | Caption
+        | IdeaStatus
+        | SessionReady
+        | Interrupted
+        | AudioEnd
+        | ReportReady
+        | Error
+        | Timing
+    )
     return {"client": _client_adapter.json_schema(), "server": server.json_schema()}

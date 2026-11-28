@@ -18,7 +18,7 @@ def test_session_start_greets(client):
     with client.websocket_connect(WS_URL) as ws:
         ws.send_text(json.dumps({"type": "session_start"}))
         ev = collect(ws, "audio")
-    assert ev[:2] == ["caption:examiner", "state:False"], ev
+    assert ev[:3] == ["session_ready", "caption:examiner", "state:False"], ev
 
 
 def test_tap_turn_round_trip_and_double_finish(client):
@@ -59,7 +59,7 @@ def test_interrupt_bumps_generation_id(client):
         ws.send_text(json.dumps({"type": "session_start"}))
         while not (m := ws.receive()).get("bytes"):
             pass
-        assert m["bytes"][:4] == b"\x00\x00\x00\x00"
+        assert m["bytes"][:4] == b"\x00\x00\x00\x01"  # the greeting is generation 1
         ws.send_text(json.dumps({"type": "tap_interrupt"}))
         ev = collect(ws, "state:True")
     assert ev[-1] == "state:True"

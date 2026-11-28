@@ -22,12 +22,13 @@ def label(msg: dict) -> str | None:
     if ev["type"] == "state":
         return f"state:{ev['listening']}"
     if ev["type"] == "caption":
-        return f"caption:{ev['role']}"
+        return f"caption:{ev['role']}" if ev.get("final", True) else "caption:live"
     return ev["type"]
 
 
-def wait_for(ws, pred, limit: int = 500) -> list[dict]:
-    """Receive until pred(event) is true; return every non-audio event seen, including it."""
+def wait_for(ws, pred, limit: int = 500, ack: bool = True) -> list[dict]:
+    """Receive until pred(event) is true; return every non-audio event seen, including it.
+    Like the browser, answers each audio_end with playback_done (D16) unless ack=False."""
     seen = []
     for _ in range(limit):
         ev = event(ws.receive())
@@ -35,6 +36,8 @@ def wait_for(ws, pred, limit: int = 500) -> list[dict]:
             continue
         if ev["type"] != "audio":
             seen.append(ev)
+        if ack and ev["type"] == "audio_end":
+            send(ws, type="playback_done", generation_id=ev["generation_id"])
         if pred(ev):
             return seen
     raise AssertionError(f"condition never met; saw {[e['type'] for e in seen]}")
