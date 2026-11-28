@@ -1,0 +1,57 @@
+{
+  "chapter_id": "ncert:jesc105",
+  "title": "Life Processes",
+  "ideas": [
+    {
+      "id": "photosynthesis",
+      "text": "Plants make food from CO2 and water using sunlight and chlorophyll",
+      "weight": 3,
+      "terms": [
+        "photosynthesis",
+        "chlorophyll",
+        "sunlight",
+        "carbon dioxide",
+        "प्रकाश संश्लेषण"
+      ],
+      "followups": [
+        "Plants khana kaise banate hain?",
+        "Chlorophyll ka kya kaam hai?"
+      ],
+      "reteach": "Plants sunlight, paani aur carbon dioxide se glucose banate hain; chlorophyll light absorb karta hai.",
+      "check_question": "Toh batao, chlorophyll kya karta hai?"
+    },
+    {
+      "id": "respiration",
+      "text": "Cells break down glucose to release energy",
+      "weight": 2,
+      "terms": [
+        "respiration",
+        "glucose",
+        "energy",
+        "ATP",
+        "श्वसन"
+      ],
+      "followups": [
+        "Cells energy kaise nikalte hain?",
+        "Glucose ka cells ke andar kya hota hai?"
+      ],
+      "reteach": "Respiration mein cells glucose todkar energy (ATP) nikalte hain.",
+      "check_question": "Respiration mein energy kahan se aati hai?"
+    },
+    {
+      "id": "transport",
+      "text": "Xylem carries water, phloem carries food",
+      "weight": 1,
+      "terms": [
+        "xylem",
+        "phloem",
+        "transport"
+      ],
+      "followups": [
+        "Paani plant mein upar kaise jaata hai?"
+      ],
+      "reteach": "Xylem paani le jaata hai aur phloem khana.",
+      "check_question": "Phloem kya le jaata hai?"
+    }
+  ]
+}
