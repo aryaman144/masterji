@@ -1,0 +1,51 @@
+# One owner per folder (bible: Plans/00_OVERALL_PLAN.md). Later lines win.
+# Lane B: Shubhra covers for Rushil while Rushil is away (bible DECISIONS.md, 28 Nov),
+# so Lane B paths list both. The bake-off, LLM client and judge moved to Aryaman (D3, 29 Nov).
+# TODO: replace @RUSHIL_GITHUB with Rushil's GitHub handle before pushing.
+
+# Default: Aryaman (build, infra, anything unlisted)
+*                               @aryaman144
+
+# Lane C: Shubhra (product)
+/web/                           @shu-aro
+/README.md                      @aryaman144 @shu-aro
+
+# Lane A: Aryaman (voice, engine, build)
+/server/app.py                  @aryaman144
+/server/voice/                  @aryaman144
+/server/engine/                 @aryaman144
+/web/src/voice/                 @aryaman144
+/fakes/stt.py                   @aryaman144
+/fakes/tts.py                   @aryaman144
+/Dockerfile                     @aryaman144
+/docker-compose.yml             @aryaman144
+/scripts/gate.sh                @aryaman144
+/.github/                       @aryaman144
+/conftest.py                    @aryaman144
+/tests/helpers.py               @aryaman144
+/pyproject.toml                 @aryaman144
+/server/llm/                    @aryaman144
+/fakes/grader.py                @aryaman144
+/bakeoff/                       @aryaman144
+
+# Lane B: Rushil (LLM, data, packs), covered by Shubhra
+/server/report/                 @RUSHIL_GITHUB @shu-aro
+/server/data/                   @RUSHIL_GITHUB @shu-aro
+/server/packs/                  @RUSHIL_GITHUB @shu-aro
+/server/tanay/                  @RUSHIL_GITHUB @shu-aro
+/scripts/preload/               @RUSHIL_GITHUB @shu-aro
+/content/                       @RUSHIL_GITHUB @shu-aro
+/fixtures/                      @RUSHIL_GITHUB @shu-aro
+/tests/e2e/                     @RUSHIL_GITHUB @shu-aro
+/docs/testing.md                @RUSHIL_GITHUB @shu-aro
+/deploy/                        @RUSHIL_GITHUB @shu-aro
+
+# Contracts: frozen after Stage 0. Changes add fields only, need a PR tagged
+# `contract` and approval from both lanes the contract connects.
+/contracts/ws_events/           @aryaman144 @shu-aro
+/contracts/config/              @aryaman144
+/contracts/viva_pack/           @RUSHIL_GITHUB @shu-aro @aryaman144
+/contracts/catalogue/           @RUSHIL_GITHUB @shu-aro
+/contracts/verdict/             @aryaman144 @shu-aro
+/contracts/llm/                 @aryaman144 @shu-aro
+/contracts/session_record/      @aryaman144 @shu-aro
