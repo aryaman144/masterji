@@ -1,0 +1,377 @@
+{
+  "client": {
+    "$defs": {
+      "ClientTiming": {
+        "description": "Measured in the browser: tap_finish -> first examiner sample played (G3 metric).",
+        "properties": {
+          "type": {
+            "const": "client_timing",
+            "title": "Type",
+            "type": "string"
+          },
+          "generation_id": {
+            "title": "Generation Id",
+            "type": "integer"
+          },
+          "ms": {
+            "title": "Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "generation_id",
+          "ms"
+        ],
+        "title": "ClientTiming",
+        "type": "object"
+      },
+      "PlaybackDone": {
+        "properties": {
+          "type": {
+            "const": "playback_done",
+            "title": "Type",
+            "type": "string"
+          },
+          "generation_id": {
+            "title": "Generation Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "generation_id"
+        ],
+        "title": "PlaybackDone",
+        "type": "object"
+      },
+      "SessionStart": {
+        "description": "Sent once the browser is ready to play audio; the examiner then greets.",
+        "properties": {
+          "type": {
+            "const": "session_start",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "SessionStart",
+        "type": "object"
+      },
+      "TapFinish": {
+        "properties": {
+          "type": {
+            "const": "tap_finish",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "TapFinish",
+        "type": "object"
+      },
+      "TapInterrupt": {
+        "properties": {
+          "type": {
+            "const": "tap_interrupt",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "TapInterrupt",
+        "type": "object"
+      },
+      "TapStart": {
+        "properties": {
+          "type": {
+            "const": "tap_start",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "TapStart",
+        "type": "object"
+      },
+      "TextAnswer": {
+        "properties": {
+          "type": {
+            "const": "text_answer",
+            "title": "Type",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "text"
+        ],
+        "title": "TextAnswer",
+        "type": "object"
+      }
+    },
+    "discriminator": {
+      "mapping": {
+        "client_timing": "#/$defs/ClientTiming",
+        "playback_done": "#/$defs/PlaybackDone",
+        "session_start": "#/$defs/SessionStart",
+        "tap_finish": "#/$defs/TapFinish",
+        "tap_interrupt": "#/$defs/TapInterrupt",
+        "tap_start": "#/$defs/TapStart",
+        "text_answer": "#/$defs/TextAnswer"
+      },
+      "propertyName": "type"
+    },
+    "oneOf": [
+      {
+        "$ref": "#/$defs/SessionStart"
+      },
+      {
+        "$ref": "#/$defs/TapStart"
+      },
+      {
+        "$ref": "#/$defs/TapFinish"
+      },
+      {
+        "$ref": "#/$defs/TapInterrupt"
+      },
+      {
+        "$ref": "#/$defs/PlaybackDone"
+      },
+      {
+        "$ref": "#/$defs/TextAnswer"
+      },
+      {
+        "$ref": "#/$defs/ClientTiming"
+      }
+    ]
+  },
+  "server": {
+    "$defs": {
+      "AudioEnd": {
+        "description": "Examiner finished sending audio for this generation; the browser drains, then acks.",
+        "properties": {
+          "type": {
+            "const": "audio_end",
+            "default": "audio_end",
+            "title": "Type",
+            "type": "string"
+          },
+          "generation_id": {
+            "title": "Generation Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "generation_id"
+        ],
+        "title": "AudioEnd",
+        "type": "object"
+      },
+      "Caption": {
+        "properties": {
+          "type": {
+            "const": "caption",
+            "default": "caption",
+            "title": "Type",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "student",
+              "examiner"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "final": {
+            "default": true,
+            "title": "Final",
+            "type": "boolean"
+          },
+          "generation_id": {
+            "default": 0,
+            "title": "Generation Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "Caption",
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "type": {
+            "const": "error",
+            "default": "error",
+            "title": "Type",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "retryable": {
+            "title": "Retryable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "retryable"
+        ],
+        "title": "Error",
+        "type": "object"
+      },
+      "IdeaStatus": {
+        "properties": {
+          "type": {
+            "const": "idea_status",
+            "default": "idea_status",
+            "title": "Type",
+            "type": "string"
+          },
+          "idea_id": {
+            "title": "Idea Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "not_assessed",
+              "not_shown_yet",
+              "shown_after_prompt",
+              "shown_unaided"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "quote": {
+            "default": "",
+            "title": "Quote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idea_id",
+          "status"
+        ],
+        "title": "IdeaStatus",
+        "type": "object"
+      },
+      "ReportReady": {
+        "properties": {
+          "type": {
+            "const": "report_ready",
+            "default": "report_ready",
+            "title": "Type",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id"
+        ],
+        "title": "ReportReady",
+        "type": "object"
+      },
+      "State": {
+        "properties": {
+          "type": {
+            "const": "state",
+            "default": "state",
+            "title": "Type",
+            "type": "string"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "string"
+          },
+          "listening": {
+            "title": "Listening",
+            "type": "boolean"
+          },
+          "your_turn": {
+            "default": false,
+            "title": "Your Turn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "phase",
+          "listening"
+        ],
+        "title": "State",
+        "type": "object"
+      },
+      "Timing": {
+        "properties": {
+          "type": {
+            "const": "timing",
+            "default": "timing",
+            "title": "Type",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "ms": {
+            "title": "Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stage",
+          "ms"
+        ],
+        "title": "Timing",
+        "type": "object"
+      }
+    },
+    "anyOf": [
+      {
+        "$ref": "#/$defs/State"
+      },
+      {
+        "$ref": "#/$defs/Caption"
+      },
+      {
+        "$ref": "#/$defs/IdeaStatus"
+      },
+      {
+        "$ref": "#/$defs/AudioEnd"
+      },
+      {
+        "$ref": "#/$defs/ReportReady"
+      },
+      {
+        "$ref": "#/$defs/Error"
+      },
+      {
+        "$ref": "#/$defs/Timing"
+      }
+    ]
+  }
+}

@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from contracts.config.config import Settings
 from server.data.router import router as data_router
 from server.engine.router import router as engine_router
 from server.report.router import router as report_router
@@ -27,7 +28,7 @@ for r in (voice_router, engine_router, data_router, report_router, tanay_router)
 
 def mode() -> str:
     """'live' when voice keys are set, else 'sample'. Reads env only; never calls a provider."""
-    return "live" if os.getenv("SARVAM_API_KEY") else "sample"
+    return Settings().mode
 
 
 @app.get("/api/health")

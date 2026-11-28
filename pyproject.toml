@@ -30,5 +30,6 @@ markers = [
 ]
 
 [tool.ruff]
+extend-exclude = ["docs"]  # ruff >= 0.17 also formats code blocks in markdown; plans stay as written
 line-length = 100
 target-version = "py312"
