@@ -48,7 +48,7 @@
 | `server/engine/types_provisional.py` | pack/verdict types until Lane B's contracts | 2 |
 | `server/engine/control_words.py` | Q10 matcher | 2 |
 | `server/engine/lines.py` | fixed examiner lines | 2 |
-| `server/engine/provisional_judge.py` | keyword judge for sample mode + delay for Task 7 | 2 |
+| ~~`server/engine/provisional_judge.py`~~ | retired in Task 3c (D57); `fakes/grader.py` is the keyless judge | 2 |
 | `server/engine/machine.py` | viva state machine | 2 |
 | `server/engine/store.py` | `engine_gaps` table | 2 |
 | `server/voice/state.py`, `frames.py` | per-session state, own frames | 3 |
@@ -2211,13 +2211,15 @@ IdeaStatus.turn_id: str = ""                 # turn whose quote earned the state
 10. **Hindi in Devanagari with NCERT Hindi terms (D34, D42):** with `talk_language="hi"`, every examiner line is written in Devanagari and uses NCERT Hindi terms. Today's Hindi fixed lines are Roman Hinglish and are rewritten here.
 11. **Transcript (D36):** every turn is saved as it happens; on finish the record also carries the ordered transcript for the report.
 
-- [ ] **Step 1: Failing tests** in `test_sections.py`: `test_sections_in_book_order`; `test_all_sections_loaded_at_session_start`; `test_move_on_when_section_shown`; `test_move_on_after_two_followups`; `test_followup_rejected_when_duplicate_of_any_asked`; `test_fallback_followup_from_section`; `test_skip_ends_section`; `test_states_unaided_vs_after_prompt`; `test_starter_cue_costs_no_followup`; `test_resume_mid_chapter_keeps_section_index`; `test_new_session_starts_at_section_one`; `test_session_ready_lists_sections`; `test_every_not_shown_section_saved_as_gap`; `test_reteach_first_not_shown_in_book_order`; `test_no_reteach_when_all_shown`; `test_hindi_lines_are_devanagari`.
-- [ ] **Step 2:** `uv run pytest server/engine/tests/test_sections.py -q` → FAIL (no `Section`).
-- [ ] **Step 3:** `fakes/grader.py` (D57): recorded `JudgeResult`s per sample turn (one with a follow-up, one with a `missing` note), `judge_delay_ms` kept for Task 7; retire `KeywordJudge`. Provisional `Section`; a demo pack with 3 sections of Life Processes (nutrition, respiration, transport), each with its text, opener, starter cue, 2 to 3 fallback follow-ups, fallback re-teach and check question; Hindi fixed lines rewritten in Devanagari.
-- [ ] **Step 4:** Machine section loop; snapshot and restore carry `section_index`.
-- [ ] **Step 5:** Processor: `session_ready` lists the sections, `section_index` in the state event; the record gets the transcript. Open the database in WAL mode with `synchronous=NORMAL` (D40).
-- [ ] **Step 6:** Sample script and gate follow the section loop; the gate checks every section is visited in order.
-- [ ] **Step 7:** `uv run ruff check . && uv run ruff format --check . && uv run pytest -q` → all pass. Contract changes are additive; tag the PR `contract` (Shubhra approves `ws_events`). Commit `[aryaman] section-by-section viva over the whole chapter (D29 to D32, D44, D45)`.
+- [x] **Step 1: Failing tests** in `test_sections.py`: `test_sections_in_book_order`; `test_all_sections_loaded_at_session_start`; `test_move_on_when_section_shown`; `test_move_on_after_two_followups`; `test_followup_rejected_when_duplicate_of_any_asked`; `test_fallback_followup_from_section`; `test_skip_ends_section`; `test_states_unaided_vs_after_prompt`; `test_starter_cue_costs_no_followup`; `test_resume_mid_chapter_keeps_section_index`; `test_new_session_starts_at_section_one`; `test_session_ready_lists_sections`; `test_every_not_shown_section_saved_as_gap`; `test_reteach_first_not_shown_in_book_order`; `test_no_reteach_when_all_shown`; `test_hindi_lines_are_devanagari`.
+- [x] **Step 2:** `uv run pytest server/engine/tests/test_sections.py -q` → FAIL (no `Section`).
+- [x] **Step 3:** `fakes/grader.py` (D57): recorded `JudgeResult`s per sample turn (one with a follow-up, one with a `missing` note), `judge_delay_ms` kept for Task 7; retire `KeywordJudge`. Provisional `Section`; a demo pack with 3 sections of Life Processes (nutrition, respiration, transport), each with its text, opener, starter cue, 2 to 3 fallback follow-ups, fallback re-teach and check question; Hindi fixed lines rewritten in Devanagari.
+- [x] **Step 4:** Machine section loop; snapshot and restore carry `section_index`.
+- [x] **Step 5:** Processor: `session_ready` lists the sections, `section_index` in the state event; the record gets the transcript. Open the database in WAL mode with `synchronous=NORMAL` (D40).
+- [x] **Step 6:** Sample script and gate follow the section loop; the gate checks every section is visited in order.
+- [x] **Step 7:** `uv run ruff check . && uv run ruff format --check . && uv run pytest -q` → all pass. Contract changes are additive; tag the PR `contract` (Shubhra approves `ws_events`). Commit `[aryaman] section-by-section viva over the whole chapter (D29 to D32, D44, D45)`.
+
+> **Built 30 Nov (commit below):** the machine keeps each section's own questions and answers in its snapshot (stored in `engine_session_state`), so the end-of-session re-teach and check get the gap section's context from there rather than re-reading `engine_turns`; the judge still sees only D55's context (`JudgeInput`). The starter cue goes out with caption kind `cue`. `State.section_index` is 1-based (0 before the first section and during the re-teach). `SessionRecord` gains `gap_idea_ids` and `transcript`; `Verdict` and `IdeaResult` gain `missing`. All additive.
 
 ### Task 4: Headless client and live Sarvam smoke test (about 30 min, uses your keys)
 

@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
+from fakes.grader import FakeGrader
 from server.engine.machine import VivaMachine
-from server.engine.provisional_judge import KeywordJudge
 from server.engine.store import GapStore
 from server.engine.types_provisional import load_pack_json
 from tests.helpers import WS_URL, send, wait_for
@@ -25,12 +25,13 @@ def test_turn_saved_and_not_rejudged_on_resend():
 
 
 async def test_snapshot_restore_round_trip():
-    m = VivaMachine(PACK, KeywordJudge())
+    m = VivaMachine(PACK, FakeGrader())
     m.start()
     await m.on_turn("haan")
-    await m.on_turn("photosynthesis chlorophyll")
-    r = VivaMachine.restore(PACK, KeywordJudge(), m.snapshot())
+    await m.on_turn("galat jawab")
+    r = VivaMachine.restore(PACK, FakeGrader(), m.snapshot())
     assert (r.phase, r.statuses, r.followups_used) == (m.phase, m.statuses, m.followups_used)
+    assert r.section_index == m.section_index == 0 and r.section_followups == 1
     assert r.last_say == m.last_say and r.gap == m.gap
     assert r.evidence == m.evidence
 
@@ -45,13 +46,14 @@ def test_new_session_abandons_older_active_for_same_student():
     assert store.session_status("new") == "active"
 
 
-def test_session_ready_lists_idea_labels(client):
+def test_session_ready_lists_sections(client):
     with client.websocket_connect(WS_URL) as ws:
         send(ws, type="session_start")
         ready = wait_for(ws, lambda e: e["type"] == "session_ready")[-1]
     assert ready["chapter_id"] == "ncert:jesc105" and ready["resumed"] is False
-    assert [i["idea_id"] for i in ready["ideas"]] == ["photosynthesis", "respiration", "transport"]
-    assert all(1 <= len(i["label"].split()) <= 4 for i in ready["ideas"])
+    assert [(i["idea_id"], i["number"], i["label"]) for i in ready["ideas"]] == [
+        (s.id, s.number, s.title) for s in PACK.sections
+    ]
 
 
 def test_resume_resends_session_ready_and_last_caption(client):
@@ -74,6 +76,7 @@ def test_resume_resends_session_ready_and_last_caption(client):
     assert not any(e["type"] == "audio_end" for e in seen)  # re-shown, not re-spoken
     turn = next(e for e in seen if your_turn(e))
     assert turn["turn_id"] == "s2"  # turn numbering continues
+    assert turn["section_index"] == 1  # resumes in the section it left
 
 
 def test_finish_writes_session_record_then_report_ready(client):
@@ -91,8 +94,15 @@ def test_finish_writes_session_record_then_report_ready(client):
             last = i == len(SAMPLE_SCRIPT) - 1
             wait_for(ws, (lambda e: e["type"] == "report_ready") if last else your_turn)
     rec = store_for(":memory:").load_session(sid)
-    assert rec is not None and rec.gap_idea_id == "respiration" and rec.gap_fixed is True
+    ids = [s.id for s in PACK.sections]
+    assert rec is not None and rec.gap_idea_id == ids[2] and rec.gap_fixed is True
+    assert rec.gap_idea_ids == [ids[2]]
     states = {i.idea_id: i.state for i in rec.ideas}
-    assert states["photosynthesis"] == "shown_unaided"
-    assert states["respiration"] == "shown_after_prompt"
+    assert states == dict.fromkeys(ids[1:], "shown_after_prompt") | {ids[0]: "shown_unaided"}
+    missing = {i.idea_id: i.missing for i in rec.ideas}
+    assert missing[ids[2]] and not missing[ids[0]]
+    # D36: the record carries every turn in order, both speakers
+    student = [t.text for t in rec.transcript if t.speaker == "student"]
+    assert student == SAMPLE_SCRIPT
+    assert rec.transcript[0].speaker == "examiner" and rec.transcript[-1].reason == "closing"
     assert store_for(":memory:").session_status(sid) == "finished"

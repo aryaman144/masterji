@@ -261,6 +261,11 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "number": {
+            "default": "",
+            "title": "Number",
+            "type": "string"
           }
         },
         "required": [
@@ -432,6 +437,11 @@
             "default": "",
             "title": "Turn Id",
             "type": "string"
+          },
+          "section_index": {
+            "default": 0,
+            "title": "Section Index",
+            "type": "integer"
           }
         },
         "required": [

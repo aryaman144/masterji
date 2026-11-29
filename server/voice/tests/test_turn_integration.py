@@ -3,8 +3,8 @@
 from pipecat.frames.frames import TranscriptionFrame
 from pipecat.utils.time import time_now_iso8601
 
+from fakes.grader import FakeGrader
 from fakes.stt import FakeSTT
-from server.engine.provisional_judge import KeywordJudge
 from tests.helpers import WS_URL, send, wait_for
 
 
@@ -28,13 +28,13 @@ def your_turn(ev: dict) -> bool:
 
 def test_two_finals_one_turn_one_judge_call(client, monkeypatch):
     calls: list[str] = []
-    real = KeywordJudge.__call__
+    real = FakeGrader.__call__
 
-    async def counting(self, text, turn_id, pack):
-        calls.append(text)
-        return await real(self, text, turn_id, pack)
+    async def counting(self, inp):
+        calls.append(inp.text)
+        return await real(self, inp)
 
-    monkeypatch.setattr(KeywordJudge, "__call__", counting)
+    monkeypatch.setattr(FakeGrader, "__call__", counting)
     script = ["haan ji", "Photosynthesis mein plants sunlight aur chlorophyll se khana banate hain"]
     monkeypatch.setattr(
         "server.voice.pipeline.make_stt", lambda *a, **k: TwoFinalsSTT(list(script))

@@ -2,7 +2,7 @@
 
 The only place StudentTurns reach the machine (plan Task 3b). Every STT final inside one tap
 window goes through the TurnAssembler, so the judge runs once per turn whatever the STT does.
-Turns and examiner lines are written as they happen; the machine is snapshotted after every
+Turns and examiner lines are written as they happen (D36); the machine is snapshotted after every
 step so a reconnect resumes (D18); the session record is written on finish (D6).
 """
 
@@ -20,7 +20,7 @@ from pipecat.frames.frames import (
 )
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
-from contracts.session_record.session_record import IdeaResult, SessionRecord
+from contracts.session_record.session_record import IdeaResult, SessionRecord, TranscriptTurn
 from contracts.ws_events.ws_events import (
     Caption,
     ClientTiming,
@@ -63,9 +63,9 @@ STT_FLUSH_SECS = 1.2  # after the tap: wait this long at most for the STT's firs
 STT_SETTLE_SECS = 0.15  # after a post-tap final: finalize once the STT is quiet this long
 
 
-def idea_label(idea) -> str:
-    label = getattr(idea, "label", "") or ""
-    return label or " ".join(idea.text.split()[:4])
+def section_label(section) -> IdeaLabel:
+    """Chip data for one section (D46): its title and book number; wire name stays idea (D49)."""
+    return IdeaLabel(idea_id=section.id, label=section.title, number=section.number)
 
 
 class EngineProcessor(FrameProcessor):
@@ -79,6 +79,7 @@ class EngineProcessor(FrameProcessor):
         store: GapStore,
         explain_max_secs: float = 90.0,
         snapshot: tuple[dict, str] | None = None,
+        session_cap_secs: float = 3600.0,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -96,10 +97,14 @@ class EngineProcessor(FrameProcessor):
             )
             state.student_seq = snap.get("student_seq", 0)
             state.examiner_seq = snap.get("examiner_seq", 0)
+            self._started_at = snap.get("started_at", time.time())
         else:
             self._last_examiner_text = ""
+            self._started_at = time.time()
             self.machine = VivaMachine(pack, judge, params.talk_language, explain_max_secs)
+        self._cap_secs = session_cap_secs
         self._gap: SaveGap | None = None
+        self._gap_ids: list[str] = []
         self._closing_turn_id = ""
         self._closing_reason = "tap"
         self._flush_task: asyncio.Task | None = None
@@ -126,6 +131,7 @@ class EngineProcessor(FrameProcessor):
                     quote=ev[i].quote,
                     turn_id=ev[i].turn_id,
                     phase=ev[i].phase,
+                    missing=ev[i].missing,
                 )
                 for i, st in fin.statuses.items()
             ],
@@ -133,6 +139,11 @@ class EngineProcessor(FrameProcessor):
             gap_fixed=self._gap.fixed if self._gap else None,
             followups_used=self.machine.followups_used,
             finished_at=time.time(),
+            gap_idea_ids=list(self._gap_ids),
+            transcript=[
+                TranscriptTurn(**{**t, "partial": bool(t["partial"])})
+                for t in self._store.turns(self.session_id)
+            ],
         )
 
     def _snapshot(self) -> None:
@@ -140,6 +151,7 @@ class EngineProcessor(FrameProcessor):
             "machine": self.machine.snapshot(),
             "student_seq": self._s.student_seq,
             "examiner_seq": self._s.examiner_seq,
+            "started_at": self._started_at,
         }
         self._store.save_snapshot(self.session_id, snap, self._last_examiner_text)
 
@@ -174,7 +186,9 @@ class EngineProcessor(FrameProcessor):
             elif isinstance(a, Listen):
                 await self.push_frame(TurnLimitFrame(max_secs=a.max_secs), FrameDirection.UPSTREAM)
             elif isinstance(a, SaveGap):
-                self._gap = a
+                self._gap_ids.append(a.idea_id)
+                if a.retaught:
+                    self._gap = a
                 self._store.save(
                     self._p.student_id, self._p.chapter_id, a.idea_id, a.fixed, self.session_id
                 )
@@ -183,13 +197,19 @@ class EngineProcessor(FrameProcessor):
                 self._store.finish_session(self.session_id)
                 self._s.done()
                 await self._send(ReportReady(session_id=self.session_id))
-        self._s.phase = self.machine.phase
+        self._sync()
         if self._s.floor != "done":
             self._snapshot()
 
+    def _sync(self) -> None:
+        m = self.machine
+        self._s.phase = m.phase
+        n = len(self._pack.sections)
+        self._s.section_index = m.section_index + 1 if 0 <= m.section_index < n else 0
+
     # ---- session start / resume ----------------------------------------------------
     async def _session_start(self) -> None:
-        ideas = [IdeaLabel(idea_id=i.id, label=idea_label(i)) for i in self._pack.ideas]
+        ideas = [section_label(s) for s in self._pack.sections]
         await self._send(
             SessionReady(
                 session_id=self.session_id,
@@ -210,7 +230,7 @@ class EngineProcessor(FrameProcessor):
                 )
         # Re-show the last question without audio, then hand the floor to the student.
         await self._send(Caption(role="examiner", text=self._last_examiner_text, kind="repeat"))
-        self._s.phase = self.machine.phase
+        self._sync()
         self._s.await_student = True
         if self._s.student_ready():
             await self._send_state()
@@ -283,6 +303,8 @@ class EngineProcessor(FrameProcessor):
         if kind is not None:
             await self._repair(kind)
             return
+        if time.time() - self._started_at >= self._cap_secs:
+            self.machine.stop_after_section()  # D58: finish this section, then the ending
         epoch = s.interrupts
         t0 = time.monotonic()
         actions = await self.machine.on_turn(turn.text, turn.turn_id)
@@ -349,9 +371,11 @@ class EngineProcessor(FrameProcessor):
             return  # never let a transcript reach TTS
         if isinstance(frame, NudgeFrame):
             # Spoken inside the open student turn: no new generation, the floor stays.
+            # On an opener the first nudge is the section's starter cue (D51).
             nudge = self.machine.nudge()[0]
-            await self._send(Caption(role="examiner", text=nudge.text, kind="nudge"))
+            await self._send(Caption(role="examiner", text=nudge.text, kind=nudge.kind))
             await self.push_frame(TTSSpeakFrame(text=nudge.text))
+            self._snapshot()
             return
         if (
             isinstance(frame, ErrorFrame)

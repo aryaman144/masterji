@@ -10,14 +10,14 @@ from pydantic import ValidationError
 
 from contracts.config.config import Settings
 from contracts.ws_events.ws_events import SessionParams
-from server.engine.provisional_judge import KeywordJudge
+from fakes.grader import FakeGrader
 from server.engine.store import GapStore
 from server.engine.types_provisional import load_pack_json
 from server.voice.pipeline import build_worker
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
 
-# Until the pack loader and real judge land (plan Task 9).
+# Until the pack loader (Task 9) and the live judge (Task 8) land: demo pack, recorded verdicts.
 SAMPLE_PACK = (
     Path(__file__).resolve().parents[1] / "engine" / "tests" / "fixtures" / "sample_pack.json"
 )
@@ -61,7 +61,7 @@ async def voice_ws(ws: WebSocket):
             settings,
             params,
             load_pack_json(SAMPLE_PACK),
-            KeywordJudge(settings.judge_delay_ms),
+            FakeGrader(settings.judge_delay_ms),
             store,
             http,
             session_id=session_id,

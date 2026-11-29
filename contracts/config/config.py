@@ -20,7 +20,8 @@ class Settings(BaseSettings):
     nudge_secs: float = 6.0  # nudge if no speech this long after tap_start
     explain_max_secs: float = 90.0  # hard cap on the explain turn
     database_path: str = "var/masterji.sqlite"  # SQLite on the mounted volume
-    judge_delay_ms: int = 0  # provisional keyword judge only: simulated LLM time (Task 7)
+    judge_delay_ms: int = 0  # FakeGrader only: simulated LLM time (Task 7)
+    session_cap_secs: float = 3600.0  # D51/D58: finish the current section, then end
 
     @property
     def mode(self) -> Literal["live", "sample"]:

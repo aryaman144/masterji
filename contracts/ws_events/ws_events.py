@@ -88,6 +88,7 @@ class State(BaseModel):
     floor: str = ""  # examiner_thinking | examiner_speaking | student_ready | student_listening
     # | student_finalizing | done (server/voice/state.py)
     turn_id: str = ""  # the student turn that is open or about to open
+    section_index: int = 0  # 1-based current section ("Section 3 of 11"); 0 before the first
 
 
 class Caption(BaseModel):
@@ -97,7 +98,8 @@ class Caption(BaseModel):
     final: bool = True
     generation_id: int = 0
     turn_id: str = ""  # "s3" for student captions, "e4" for examiner lines
-    kind: str = ""  # greeting | explain | followup | reteach | repeat | nudge | repair | closing
+    kind: str = ""  # greeting | explain (a section's opener) | cue (starter cue, D51) | followup
+    # | reteach | repeat | nudge | repair | wait | closing
 
 
 class IdeaStatus(BaseModel):
@@ -110,7 +112,8 @@ class IdeaStatus(BaseModel):
 
 class IdeaLabel(BaseModel):
     idea_id: str
-    label: str  # short chip text: the pack idea's label, else its first four words
+    label: str  # chip text: the section title (D46, D49: carries section ids)
+    number: str = ""  # the section number as printed in the book: "5.2"
 
 
 class SessionReady(BaseModel):

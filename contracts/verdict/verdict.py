@@ -26,6 +26,7 @@ class Verdict(BaseModel):
     quote: str = ""  # exact snippet of this turn's transcript; "" when not_shown
     turn_id: str
     confidence: float = Field(ge=0.0, le=1.0)
+    missing: str = ""  # D47: one-line "revise this" note for not_shown (engine keeps <= 120 chars)
 
 
 class FollowUp(BaseModel):

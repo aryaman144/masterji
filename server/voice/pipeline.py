@@ -60,6 +60,7 @@ def build_worker(
                 store,
                 settings.explain_max_secs,
                 snapshot=snapshot,
+                session_cap_secs=settings.session_cap_secs,
             ),
             make_tts(settings, params.talk_language, http),
             TtsMarks(state),

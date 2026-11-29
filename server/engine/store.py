@@ -13,6 +13,10 @@ class GapStore:
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path, check_same_thread=False)
+        if path != ":memory:":
+            # D40: WAL lets the report read while a viva writes; NORMAL is safe with WAL.
+            self._db.execute("PRAGMA journal_mode=WAL")
+            self._db.execute("PRAGMA synchronous=NORMAL")
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS engine_gaps (student_id TEXT, chapter_id TEXT,"
             " idea_id TEXT, fixed INTEGER, session_id TEXT, created_at REAL)"

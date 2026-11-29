@@ -50,6 +50,7 @@ class SessionState:
     talk_language: str = "hi"
     floor: Floor = "examiner_thinking"
     phase: str = "idle"  # mirror of VivaMachine.phase, for State events
+    section_index: int = 0  # 1-based current section for State events; 0 before the first
     generation_id: int = 0  # bumps on every examiner utterance
     examiner_turn_id: str = ""  # "e1", "e2", ...
     student_turn_id: str = ""  # "s1", "s2", ... (open or last)
@@ -204,4 +205,5 @@ def state_event(s: SessionState) -> dict:
         your_turn=ready,
         floor=s.floor,
         turn_id=s.next_student_turn_id if ready else s.student_turn_id,
+        section_index=s.section_index,
     ).model_dump()

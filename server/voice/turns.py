@@ -68,6 +68,7 @@ class TapTurnProcessor(FrameProcessor):
                 listening=s.floor == "student_listening",
                 floor=s.floor,
                 turn_id=s.student_turn_id,
+                section_index=s.section_index,
             )
         )
 

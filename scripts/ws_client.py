@@ -1,6 +1,6 @@
 """Headless Masterji client: plays WAV turns over /api/voice/ws, prints events and latency.
 
-  uv run python scripts/ws_client.py --wav tests/fixtures/speech_en_16k.wav --turns 5
+  uv run python scripts/ws_client.py --wav tests/fixtures/speech_en_16k.wav --turns 9
   uv run python scripts/ws_client.py --url ws://localhost:3000 --fast   # no real-time pacing
 
 The WAV must be 16 kHz mono 16-bit. Latency = tap_finish sent -> first examiner audio frame
@@ -53,7 +53,7 @@ async def until_turn(ws, t_end: float | None) -> tuple[float | None, bool]:
         if ev["type"] == "report_ready":
             return first, True
         if ev["type"] == "session_ready":
-            print(f"  session {ev['session_id']} ({len(ev['ideas'])} ideas)")
+            print(f"  session {ev['session_id']} ({len(ev['ideas'])} sections)")
         if ev["type"] == "audio_end":  # what the browser does once playback drains (D16)
             await ws.send(
                 json.dumps({"type": "playback_done", "generation_id": ev["generation_id"]})
@@ -66,7 +66,7 @@ async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="ws://localhost:3000")
     ap.add_argument("--wav", default="tests/fixtures/speech_en_16k.wav")
-    ap.add_argument("--turns", type=int, default=5)
+    ap.add_argument("--turns", type=int, default=9)  # the sample session (sample_script.py)
     ap.add_argument("--chapter", default="ncert:jesc105")
     ap.add_argument("--lang", default="hi")
     ap.add_argument("--fast", action="store_true")

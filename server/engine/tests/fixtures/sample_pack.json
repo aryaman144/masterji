@@ -1,57 +1,55 @@
 {
   "chapter_id": "ncert:jesc105",
   "title": "Life Processes",
-  "ideas": [
+  "sections": [
     {
-      "id": "photosynthesis",
-      "text": "Plants make food from CO2 and water using sunlight and chlorophyll",
-      "weight": 3,
-      "terms": [
-        "photosynthesis",
-        "chlorophyll",
-        "sunlight",
-        "carbon dioxide",
-        "प्रकाश संश्लेषण"
-      ],
+      "id": "jesc105-5.2",
+      "order": 2,
+      "number": "5.2",
+      "title": "Nutrition",
+      "text": "Organisms need energy and raw material from food. Green plants are autotrophs: in photosynthesis they take carbon dioxide and water and, using sunlight absorbed by chlorophyll, make carbohydrates such as glucose, releasing oxygen. Carbon dioxide enters through stomata in the leaves. Animals are heterotrophs and depend on food made by others.",
+      "opener": "पोषण क्या है, और हरे पौधे अपना भोजन कैसे बनाते हैं? अपने शब्दों में समझाओ।",
+      "starter_cue": "सोचो, पत्ती को धूप, पानी और हवा से क्या मिलता है?",
       "followups": [
-        "Plants khana kaise banate hain?",
-        "Chlorophyll ka kya kaam hai?"
+        "प्रकाश संश्लेषण के लिए पौधे को किन चीज़ों की ज़रूरत होती है?",
+        "पर्णहरित का क्या काम है?",
+        "कार्बन डाइऑक्साइड पत्ती के अंदर कैसे जाती है?"
       ],
-      "reteach": "Plants sunlight, paani aur carbon dioxide se glucose banate hain; chlorophyll light absorb karta hai.",
-      "check_question": "Toh batao, chlorophyll kya karta hai?"
+      "reteach": "हरे पौधे स्वपोषी होते हैं। प्रकाश संश्लेषण में वे कार्बन डाइऑक्साइड और पानी से, सूर्य के प्रकाश की मदद से, ग्लूकोज़ बनाते हैं। प्रकाश को पर्णहरित सोखता है, और ऑक्सीजन बाहर निकलती है।",
+      "check_question": "तो बताओ, प्रकाश संश्लेषण में पर्णहरित क्या करता है?",
+      "terms": ["photosynthesis", "chlorophyll", "stomata", "प्रकाश संश्लेषण", "पर्णहरित", "रंध्र"]
     },
     {
-      "id": "respiration",
-      "text": "Cells break down glucose to release energy",
-      "weight": 2,
-      "terms": [
-        "respiration",
-        "glucose",
-        "energy",
-        "ATP",
-        "श्वसन"
-      ],
+      "id": "jesc105-5.3",
+      "order": 3,
+      "number": "5.3",
+      "title": "Respiration",
+      "text": "In respiration, cells break down glucose to release energy, stored as ATP. With oxygen (aerobic respiration, in the mitochondria) glucose is broken down fully into carbon dioxide and water and releases much more energy. Without oxygen (anaerobic), yeast makes ethanol and carbon dioxide, and our muscles make lactic acid.",
+      "opener": "श्वसन में कोशिकाएँ ऊर्जा कैसे प्राप्त करती हैं? अपने शब्दों में समझाओ।",
+      "starter_cue": "सोचो, कोशिका में ग्लूकोज़ के साथ क्या होता है?",
       "followups": [
-        "Cells energy kaise nikalte hain?",
-        "Glucose ka cells ke andar kya hota hai?"
+        "ऑक्सीजन होने पर और न होने पर श्वसन में क्या अंतर है?",
+        "कोशिका के किस भाग में ग्लूकोज़ पूरी तरह टूटता है?"
       ],
-      "reteach": "Respiration mein cells glucose todkar energy (ATP) nikalte hain.",
-      "check_question": "Respiration mein energy kahan se aati hai?"
+      "reteach": "श्वसन में कोशिकाएँ ग्लूकोज़ को तोड़कर ऊर्जा छोड़ती हैं, जो एटीपी में जमा होती है। ऑक्सीजन होने पर ग्लूकोज़ पूरी तरह कार्बन डाइऑक्साइड और पानी में टूटता है और ज़्यादा ऊर्जा मिलती है।",
+      "check_question": "श्वसन में ऊर्जा कहाँ से आती है?",
+      "terms": ["respiration", "glucose", "mitochondria", "श्वसन", "ग्लूकोज़"]
     },
     {
-      "id": "transport",
-      "text": "Xylem carries water, phloem carries food",
-      "weight": 1,
-      "terms": [
-        "xylem",
-        "phloem",
-        "transport"
-      ],
+      "id": "jesc105-5.4",
+      "order": 4,
+      "number": "5.4",
+      "title": "Transportation",
+      "text": "Plants have two conducting tissues. Xylem carries water and minerals from the roots up to the leaves; transpiration from the leaves helps pull the water up. Phloem carries food made in the leaves to other parts of the plant (translocation).",
+      "opener": "पौधों में पानी और भोजन एक जगह से दूसरी जगह कैसे पहुँचते हैं? अपने शब्दों में समझाओ।",
+      "starter_cue": "सोचो, जड़ से पत्ती तक पानी किस रास्ते से जाता है?",
       "followups": [
-        "Paani plant mein upar kaise jaata hai?"
+        "जाइलम और फ्लोएम में क्या अंतर है?",
+        "पत्तियों से वाष्पोत्सर्जन पानी को ऊपर खींचने में कैसे मदद करता है?"
       ],
-      "reteach": "Xylem paani le jaata hai aur phloem khana.",
-      "check_question": "Phloem kya le jaata hai?"
+      "reteach": "पौधों में दो संवहन ऊतक होते हैं। जाइलम जड़ों से पानी और खनिज पत्तियों तक ले जाता है, और फ्लोएम पत्तियों में बना भोजन पौधे के बाकी भागों तक पहुँचाता है।",
+      "check_question": "फ्लोएम क्या ले जाता है?",
+      "terms": ["xylem", "phloem", "transpiration", "जाइलम", "फ्लोएम", "वाष्पोत्सर्जन"]
     }
   ]
 }

@@ -9,8 +9,8 @@ RepairKind = Literal["empty", "audio_lost", "cant_hear"]
 
 LINES: dict[str, dict[str, str]] = {
     "hi": {
-        "empty": "Kuch sunai nahi diya. Button dabakar phir se bolo.",
-        "audio_lost": "Awaaz beech mein kat gayi. Ek baar phir bolo?",
+        "empty": "कुछ सुनाई नहीं दिया। बटन दबाकर फिर से बोलो।",
+        "audio_lost": "आवाज़ बीच में कट गई। एक बार फिर बोलोगे?",
     },
     "en": {
         "empty": "I didn't catch anything. Tap and try again.",
