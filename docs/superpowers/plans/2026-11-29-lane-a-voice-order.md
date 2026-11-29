@@ -2228,7 +2228,7 @@ IdeaStatus.turn_id: str = ""                 # turn whose quote earned the state
 **Files:**
 - Create: `scripts/ws_client.py`
 
-- [ ] **Step 1:** Write `scripts/ws_client.py`:
+- [x] **Step 1:** Write `scripts/ws_client.py`:
 
 ```python
 """Headless Masterji client: plays WAV turns over /api/voice/ws, prints events and latency.
@@ -2323,11 +2323,13 @@ if __name__ == "__main__":
     asyncio.run(main())
 ```
 
-- [ ] **Step 2: Sample mode check.** `uv run uvicorn server.app:app --port 3000` in one terminal; `uv run python scripts/ws_client.py --fast` in another. Expected: 5 turns of captions, 4 idea statuses, a `first audio ms` line. With `JUDGE_DELAY_MS=1000` on the server, median ≈ 1050 ms (checked on 29 Nov).
-- [ ] **Step 3: Record a Hinglish clip.** 5 s, 16 kHz mono: "photosynthesis mein chlorophyll light absorb karta hai" → `tests/fixtures/hinglish_16k.wav`.
-- [ ] **Step 4: Live run.** Local `.env` with `SARVAM_API_KEY`; restart the server; `uv run python scripts/ws_client.py --wav tests/fixtures/hinglish_16k.wav --turns 5` (real-time pacing). Expected: student captions contain "chlorophyll"; `stt_final` and `first_audio` timings print.
-- [ ] **Step 5: If no final transcript arrives,** set `SARVAM_STT_ENDPOINTING=vad` and repeat; record which mode works.
-- [ ] **Step 6:** Put the numbers (STT final ms, first audio ms, mode used) in the PR description and the team chat. The headless client has no jitter buffer; the G3 number is the browser's `client_timing` (D17), which adds about 240 ms. Commit `[aryaman] headless client and live smoke numbers`.
+- [x] **Step 2: Sample mode check.** `uv run uvicorn server.app:app --port 3000` in one terminal; `uv run python scripts/ws_client.py --fast` in another. Expected: 5 turns of captions, 4 idea statuses, a `first audio ms` line. With `JUDGE_DELAY_MS=1000` on the server, median ≈ 1050 ms (checked on 29 Nov).
+- [x] **Step 3: Record a Hinglish clip.** 5 s, 16 kHz mono: "photosynthesis mein chlorophyll light absorb karta hai" → `tests/fixtures/hinglish_16k.wav`.
+- [x] **Step 4: Live run.** Local `.env` with `SARVAM_API_KEY`; restart the server; `uv run python scripts/ws_client.py --wav tests/fixtures/hinglish_16k.wav --turns 5` (real-time pacing). Expected: student captions contain "chlorophyll"; `stt_final` and `first_audio` timings print.
+- [x] **Step 5: If no final transcript arrives,** set `SARVAM_STT_ENDPOINTING=vad` and repeat; record which mode works.
+- [x] **Step 6:** Put the numbers (STT final ms, first audio ms, mode used) in the PR description and the team chat. The headless client has no jitter buffer; the G3 number is the browser's `client_timing` (D17), which adds about 240 ms. Commit `[aryaman] headless client and live smoke numbers`.
+
+> **Live smoke, 30 Nov 01:50 (Sarvam realtime STT, `endpointing=manual`, Bulbul TTS, headless client, real-time pacing, 5 turns of a 6.1 s Hinglish clip):** `stt_final` 275 to 309 ms after the tap; first examiner audio median 523 ms, p95 589 ms (browser adds about 240 ms, so about 760 ms at G3). Manual endpointing works; the VAD fallback (Step 5) was not needed. Sarvam returns code-mixed text: Hindi words in Devanagari, English words in Latin ("भाई मैं तेरे को script भेज देता हूँ"), so the judge prompt, control words and the don't-know list must accept both scripts. The clip stays out of git (`.gitignore`); it is not the planned chlorophyll sentence, so the STT-hint check moves to Task 5.
 
 ### Task 5: Live STT/TTS, Deepgram failover, REST flag
 

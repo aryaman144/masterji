@@ -24,3 +24,7 @@ var/
 *.pdf
 
 .DS_Store
+
+# Personal voice recordings for live smoke tests: laptop only, never in git
+tests/fixtures/hinglish_16k.wav
+tests/fixtures/WhatsApp*
