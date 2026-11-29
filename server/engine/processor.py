@@ -8,6 +8,7 @@ step so a reconnect resumes (D18); the session record is written on finish (D6).
 
 import asyncio
 import time
+from collections.abc import Awaitable, Callable
 
 from loguru import logger
 from pipecat.frames.frames import (
@@ -61,6 +62,9 @@ from server.voice.frames import (
 )
 from server.voice.state import EXAMINER, SessionState, state_event
 
+# (chapter_title, section, questions asked so far, talk language) -> question or None (D33)
+OpenerWriter = Callable[..., Awaitable[str | None]]
+
 STT_FLUSH_SECS = 1.2  # after the tap: wait this long at most for the STT's first final
 STT_SETTLE_SECS = 0.15  # after a post-tap final: finalize once the STT is quiet this long
 
@@ -82,6 +86,7 @@ class EngineProcessor(FrameProcessor):
         explain_max_secs: float = 90.0,
         snapshot: tuple[dict, str] | None = None,
         session_cap_secs: float = 3600.0,
+        opener_writer: OpenerWriter | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -105,6 +110,8 @@ class EngineProcessor(FrameProcessor):
             self._started_at = time.time()
             self.machine = VivaMachine(pack, judge, params.talk_language, explain_max_secs)
         self._cap_secs = session_cap_secs
+        self._opener_writer = opener_writer
+        self._opener_tasks: dict[str, asyncio.Task] = {}
         self._gap: SaveGap | None = None
         self._gap_ids: list[str] = []
         self._closing_turn_id = ""
@@ -202,6 +209,21 @@ class EngineProcessor(FrameProcessor):
         self._sync()
         if self._s.floor != "done":
             self._snapshot()
+            self._prefetch_opener()
+
+    # ---- AI-written openers, prefetched while the student talks (D33, D39) ----------
+    def _prefetch_opener(self) -> None:
+        s = self.machine.upcoming_section()
+        if self._opener_writer is None or s is None or s.id in self._opener_tasks:
+            return
+        self._opener_tasks[s.id] = asyncio.create_task(self._write_opener(s))
+
+    async def _write_opener(self, section) -> None:
+        m = self.machine
+        # The writer returns None on any provider failure; then the pack opener stays.
+        text = await self._opener_writer(m.pack.title, section, m.asked_questions, m.language)
+        if not m.offer_opener(section.id, text):
+            logger.info(f"opener for {section.id} rejected; the pack opener is used")
 
     def _sync(self) -> None:
         m = self.machine
@@ -222,6 +244,7 @@ class EngineProcessor(FrameProcessor):
             )
         )
         if not self.resumed:
+            self._prefetch_opener()  # section 1's opener is written during the greeting
             await self._run(self.machine.start())
             return
         for idea_id, st in self.machine.statuses.items():
@@ -411,4 +434,7 @@ class EngineProcessor(FrameProcessor):
 
     async def cleanup(self) -> None:
         self._cancel_flush()
+        for t in self._opener_tasks.values():
+            if not t.done():
+                t.cancel()
         await super().cleanup()

@@ -14,7 +14,7 @@ FIXTURES = Path(__file__).parent / "tests" / "fixtures"
 
 @pytest.fixture(autouse=True)
 def _keyless(monkeypatch):
-    for key in ("SARVAM_API_KEY", "DEEPGRAM_API_KEY", "VOICE_TRANSPORT"):
+    for key in ("SARVAM_API_KEY", "DEEPGRAM_API_KEY", "VOICE_TRANSPORT", "LLM_API_KEY"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("DATABASE_PATH", ":memory:")
 

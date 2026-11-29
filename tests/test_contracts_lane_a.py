@@ -59,3 +59,17 @@ def test_idea_state_rank_order():
 def test_judge_result_follow_up_optional():
     r = JudgeResult(verdicts=[])
     assert r.follow_up is None
+
+
+def test_live_judge_only_with_live_voice_and_groq_key(monkeypatch):
+    from fakes.grader import FakeGrader
+    from server.voice.router import make_judge
+
+    monkeypatch.setenv("LLM_API_KEY", "gsk_x")
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    judge, writer, clients = make_judge(Settings())  # no SARVAM_API_KEY: sample mode
+    assert isinstance(judge, FakeGrader) and writer is None and clients == []
+    monkeypatch.setenv("SARVAM_API_KEY", "x")
+    judge, writer, clients = make_judge(Settings())
+    assert type(judge).__name__ == "GroqJudge" and writer is not None and len(clients) == 2
+    assert [c.reasoning_effort for c in clients] == ["low", "medium"]

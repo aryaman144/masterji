@@ -8,6 +8,7 @@ dependencies = [
     "uvicorn[standard]>=0.32",
     "pipecat-ai[sarvam,deepgram,websocket,silero]==1.17.0",
     "pydantic-settings>=2.6",
+    "httpx>=0.27",
 ]
 
 [dependency-groups]

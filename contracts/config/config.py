@@ -22,6 +22,15 @@ class Settings(BaseSettings):
     database_path: str = "var/masterji.sqlite"  # SQLite on the mounted volume
     judge_delay_ms: int = 0  # FakeGrader only: simulated LLM time (Task 7)
     session_cap_secs: float = 3600.0  # D51/D58: finish the current section, then end
+    # Judge LLM (D59). Live judge only when the voice is live AND llm_api_key is set;
+    # otherwise the FakeGrader's recorded verdicts are used.
+    llm_provider: str = ""  # "groq" is the only one wired
+    llm_model: str = "openai/gpt-oss-120b"
+    llm_api_key: str = ""
+    llm_reasoning_effort: Literal["low", "medium", "high"] = "low"  # the judge (critical path)
+    # Openers are written off the critical path; at low they stated the answer (30 Nov probe).
+    llm_opener_reasoning_effort: Literal["low", "medium", "high"] = "medium"
+    llm_deadline_secs: float = 4.0  # both attempts together; the judge budget is 2.5 s (D60)
 
     @property
     def mode(self) -> Literal["live", "sample"]:

@@ -30,7 +30,9 @@ from server.engine.types_provisional import Section, VivaPack
 MAX_FOLLOWUPS = 2  # per section (D31)
 MAX_QUESTION_CHARS = 200
 MAX_MISSING_CHARS = 120  # D47
-DUPLICATE_JACCARD = 0.84  # tune on real questions in Task 8
+# Word overlap at which a question counts as a repeat. Tuned on live gpt-oss-120b questions
+# (30 Nov): a rewording scored 0.62, distinct questions 0.25 to 0.42.
+DUPLICATE_JACCARD = 0.55
 
 # A first answer to an opener that only says "I don't know" gets the starter cue (D51).
 DONT_KNOW = (
@@ -67,6 +69,8 @@ class JudgeInput:
     states: dict[str, IdeaState]
     earlier_questions: tuple[str, ...]
     language: str = "hi"
+    followups_left: int = 0  # for this section; 0 means the judge should not propose one
+    chapter_title: str = ""
 
 
 Judge = Callable[[JudgeInput], Awaitable[JudgeResult]]
@@ -155,6 +159,7 @@ class VivaMachine:
         self._questions: list[str] = []  # every question asked this session (duplicate check)
         self._qa: dict[str, list[list[str]]] = {}  # per section: [question, answer] pairs
         self._question = ""  # the question the student is answering now
+        self._openers: dict[str, str] = {}  # AI-written openers that passed the checks (D33)
 
     # ---- helpers -------------------------------------------------------------------
     @property
@@ -239,14 +244,40 @@ class VivaMachine:
         """D58: the session cap was hit; finish the current section, then end."""
         self.capped = True
 
+    # ---- AI-written openers (D33, D39: prefetched off the critical path) -----------
+    def upcoming_section(self) -> Section | None:
+        """The next section to open: its opener can be written now."""
+        nxt = 0 if self.phase in ("idle", "warm_up") else self.section_index + 1
+        return self.pack.sections[nxt] if 0 <= nxt < len(self.pack.sections) else None
+
+    @property
+    def asked_questions(self) -> list[str]:
+        return list(self._questions)
+
+    def offer_opener(self, section_id: str, text: str | None) -> bool:
+        """Keep an AI-written opener if it passes the D27 checks; else the pack's is used."""
+        q = (text or "").strip()
+        ok = (
+            section_id in self._sections
+            and 0 < len(q) <= MAX_QUESTION_CHARS
+            and not self._is_duplicate(q)
+            and (self.language != "hi" or re.search(r"[\u0900-\u097F]", q) is not None)
+        )
+        if ok:
+            self._openers[section_id] = q
+        return ok
+
     def _open_section(self, index: int, lead: str = "") -> list[Action]:
         self.section_index = index
         self.section_followups = 0
         self.cue_used = False
         self.phase = "explain"
         s = self.pack.sections[index]
-        self._ask_question(s.opener)
-        line = self._line("section", number=s.number, section=s.title, opener=s.opener)
+        opener = self._openers.get(s.id) or s.opener
+        if self._is_duplicate(opener):
+            opener = s.opener
+        self._ask_question(opener)
+        line = self._line("section", number=s.number, section=s.title, opener=opener)
         text = f"{lead} {line}".strip()
         return [self._say(text, "explain"), Listen(max_secs=self.explain_max_secs)]
 
@@ -302,6 +333,8 @@ class VivaMachine:
             states=dict(self.statuses),
             earlier_questions=earlier,
             language=self.language,
+            followups_left=0 if self.phase == "check" else MAX_FOLLOWUPS - self.section_followups,
+            chapter_title=self.pack.title,
         )
 
     def _in_section(self, question: str, section: Section) -> bool:
@@ -373,6 +406,7 @@ class VivaMachine:
             "questions": list(self._questions),
             "qa": {k: [list(p) for p in v] for k, v in self._qa.items()},
             "question": self._question,
+            "openers": dict(self._openers),
         }
 
     @classmethod
@@ -402,6 +436,7 @@ class VivaMachine:
         m._questions = list(snap["questions"])
         m._qa = {k: [list(p) for p in v] for k, v in snap.get("qa", {}).items()}
         m._question = snap.get("question", "")
+        m._openers = dict(snap.get("openers", {}))
         return m
 
     @property

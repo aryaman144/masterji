@@ -28,6 +28,7 @@ def build_worker(
     http: aiohttp.ClientSession | None = None,
     session_id: str = "",
     snapshot: tuple[dict, str] | None = None,
+    opener_writer=None,
 ) -> PipelineWorker:
     state = SessionState(
         session_id=session_id,
@@ -61,6 +62,7 @@ def build_worker(
                 settings.explain_max_secs,
                 snapshot=snapshot,
                 session_cap_secs=settings.session_cap_secs,
+                opener_writer=opener_writer,
             ),
             make_tts(settings, params.talk_language, http),
             TtsMarks(state),

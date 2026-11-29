@@ -3,12 +3,12 @@
   "title": "Life Processes",
   "sections": [
     {
-      "id": "jesc105-5.2",
+      "id": "jesc105-5.2.1",
       "order": 2,
-      "number": "5.2",
-      "title": "Nutrition",
-      "text": "Organisms need energy and raw material from food. Green plants are autotrophs: in photosynthesis they take carbon dioxide and water and, using sunlight absorbed by chlorophyll, make carbohydrates such as glucose, releasing oxygen. Carbon dioxide enters through stomata in the leaves. Animals are heterotrophs and depend on food made by others.",
-      "opener": "पोषण क्या है, और हरे पौधे अपना भोजन कैसे बनाते हैं? अपने शब्दों में समझाओ।",
+      "number": "5.2.1",
+      "title": "Autotrophic Nutrition",
+      "text": "Green plants are autotrophs: they make their own food. In photosynthesis, chlorophyll in the leaves absorbs sunlight; the plant takes in carbon dioxide from the air through stomata and water from the soil through its roots, and uses the light energy to make carbohydrates such as glucose. Oxygen is released as a by-product.",
+      "opener": "हरे पौधे अपना भोजन कैसे बनाते हैं? अपने शब्दों में समझाओ।",
       "starter_cue": "सोचो, पत्ती को धूप, पानी और हवा से क्या मिलता है?",
       "followups": [
         "प्रकाश संश्लेषण के लिए पौधे को किन चीज़ों की ज़रूरत होती है?",
@@ -17,7 +17,15 @@
       ],
       "reteach": "हरे पौधे स्वपोषी होते हैं। प्रकाश संश्लेषण में वे कार्बन डाइऑक्साइड और पानी से, सूर्य के प्रकाश की मदद से, ग्लूकोज़ बनाते हैं। प्रकाश को पर्णहरित सोखता है, और ऑक्सीजन बाहर निकलती है।",
       "check_question": "तो बताओ, प्रकाश संश्लेषण में पर्णहरित क्या करता है?",
-      "terms": ["photosynthesis", "chlorophyll", "stomata", "प्रकाश संश्लेषण", "पर्णहरित", "रंध्र"]
+      "terms": [
+        "photosynthesis",
+        "chlorophyll",
+        "stomata",
+        "प्रकाश संश्लेषण",
+        "पर्णहरित",
+        "रंध्र",
+        "स्वपोषी"
+      ]
     },
     {
       "id": "jesc105-5.3",
@@ -33,13 +41,19 @@
       ],
       "reteach": "श्वसन में कोशिकाएँ ग्लूकोज़ को तोड़कर ऊर्जा छोड़ती हैं, जो एटीपी में जमा होती है। ऑक्सीजन होने पर ग्लूकोज़ पूरी तरह कार्बन डाइऑक्साइड और पानी में टूटता है और ज़्यादा ऊर्जा मिलती है।",
       "check_question": "श्वसन में ऊर्जा कहाँ से आती है?",
-      "terms": ["respiration", "glucose", "mitochondria", "श्वसन", "ग्लूकोज़"]
+      "terms": [
+        "respiration",
+        "glucose",
+        "mitochondria",
+        "श्वसन",
+        "ग्लूकोज़"
+      ]
     },
     {
-      "id": "jesc105-5.4",
+      "id": "jesc105-5.4.2",
       "order": 4,
-      "number": "5.4",
-      "title": "Transportation",
+      "number": "5.4.2",
+      "title": "Transportation in Plants",
       "text": "Plants have two conducting tissues. Xylem carries water and minerals from the roots up to the leaves; transpiration from the leaves helps pull the water up. Phloem carries food made in the leaves to other parts of the plant (translocation).",
       "opener": "पौधों में पानी और भोजन एक जगह से दूसरी जगह कैसे पहुँचते हैं? अपने शब्दों में समझाओ।",
       "starter_cue": "सोचो, जड़ से पत्ती तक पानी किस रास्ते से जाता है?",
@@ -49,7 +63,14 @@
       ],
       "reteach": "पौधों में दो संवहन ऊतक होते हैं। जाइलम जड़ों से पानी और खनिज पत्तियों तक ले जाता है, और फ्लोएम पत्तियों में बना भोजन पौधे के बाकी भागों तक पहुँचाता है।",
       "check_question": "फ्लोएम क्या ले जाता है?",
-      "terms": ["xylem", "phloem", "transpiration", "जाइलम", "फ्लोएम", "वाष्पोत्सर्जन"]
+      "terms": [
+        "xylem",
+        "phloem",
+        "transpiration",
+        "जाइलम",
+        "फ्लोएम",
+        "वाष्पोत्सर्जन"
+      ]
     }
   ]
 }

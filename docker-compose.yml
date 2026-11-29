@@ -20,8 +20,11 @@ services:
       JUDGE_DELAY_MS: ${JUDGE_DELAY_MS:-0}
       SESSION_CAP_SECS: ${SESSION_CAP_SECS:-3600}
       LLM_PROVIDER: ${LLM_PROVIDER:-}
-      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-120b}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-low}
+      LLM_OPENER_REASONING_EFFORT: ${LLM_OPENER_REASONING_EFFORT:-medium}
+      LLM_DEADLINE_SECS: ${LLM_DEADLINE_SECS:-4.0}
     volumes:
       - masterji-data:/data
     restart: unless-stopped
