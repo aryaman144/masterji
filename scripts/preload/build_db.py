@@ -47,6 +47,9 @@ NEW_SERIES = (
     "malhar",
 )
 LICENCE = "NCERT; free official copy (ncert.nic.in); CC BY-NC-ND on DIKSHA"
+# Physical Education PDFs are mostly photos, up to 253 MB, and NCERT drops them mid-download;
+# the big ones are left out (Rushil, 30 Nov) and listed as coming soon.
+LARGE_PE = ("Physical Education and Well Being", 60_000_000)
 
 
 def scope_books() -> list[dict]:
@@ -143,21 +146,29 @@ def _cache(cid: str) -> Path:
 def _finish_books(conn, p: dict, batch: int) -> Counter:
     """Split and save every book whose chapters have all been extracted (or have failed)."""
     counts: Counter = Counter()
-    have = {f"{s['code']}:{s['n']}" for s in p["sizes"] if s["bytes"]}
+    have = {f"{s['code']}:{s['n']}" for s in p["sizes"] if s["bytes"] and not s.get("excluded")}
+    saved = {r[0] for r in conn.execute("SELECT chapter_id FROM data_chapters WHERE batch >= 0")}
     for b in p["books"]:
-        mine = [k for k in have if k.split(":")[0] == b["code"]]
-        files = [_cache(f"ncert:{b['code']}{int(k.split(':')[1]):02d}") for k in mine]
-        if not mine or not all(f.exists() for f in files):
+        mine = [_cid(k) for k in have if k.split(":")[0] == b["code"]]
+        files = [_cache(cid) for cid in mine if cid not in saved]
+        # a book is finished when each chapter is extracted now or was saved in an earlier batch
+        if not files or not all(f.exists() for f in files):
             continue
         chs = [json.loads(f.read_text()) for f in files]
         good = [
             c for c in chs if c.get("quality_verdict") in ("good", "usable") and c.get("script_ok")
         ]
-        profile = (
-            S.detect_profile(sorted(good, key=lambda c: c["chapter_no"])[:3], b["subject"])
-            if good
-            else None
-        )
+        stored = conn.execute(
+            "SELECT profile FROM data_books WHERE book_code = ?", (b["code"],)
+        ).fetchone()
+        if stored and stored[0]:  # retried chapters reuse the book's profile
+            profile = json.loads(stored[0])
+        elif good:
+            profile = S.detect_profile(
+                sorted(good, key=lambda c: c["chapter_no"])[:3], b["subject"]
+            )
+        else:
+            profile = None
         store.save_book(conn, b, profile)
         for c in sorted(chs, key=lambda c: c["chapter_no"]):
             row = _row(b, c["chapter_no"], batch) | {
@@ -188,20 +199,38 @@ def _finish_books(conn, p: dict, batch: int) -> Counter:
     return counts
 
 
-def run(limit: int | None, workers: int) -> None:
+def run(limit: int | None, workers: int, retry_failed: bool = False) -> None:
     if not PLAN.exists():
         sys.exit("no plan yet: run `build_db.py plan` first")
     p = json.loads(PLAN.read_text())
     books = {b["code"]: b for b in p["books"]}
     F.MAX_BYTES = 300 * 1024 * 1024
     F.MAX_DOWNLOADS = 10**6
+    subject, limit_bytes = LARGE_PE
+    for s in p["sizes"]:
+        s["excluded"] = bool(
+            s["bytes"] and s["bytes"] > limit_bytes and books[s["code"]]["subject"] == subject
+        )
+    excluded = {f"{s['code']}:{s['n']}" for s in p["sizes"] if s["excluded"]}
+    p["batches"] = [[c for c in b if c not in excluded] for b in p["batches"]]
     conn = store.connect()
-    with conn:  # chapters with no PDF on NCERT's site are listed as coming soon
+    if retry_failed:  # one extra batch with only the chapters whose download or extraction failed
+        failed = conn.execute(
+            "SELECT book_code, chapter_no FROM data_chapters WHERE reason LIKE '%_failed%'"
+        ).fetchall()
+        keys = [f"{code}:{n}" for code, n in failed if f"{code}:{n}" not in excluded]
+        with conn:
+            conn.executemany(
+                "DELETE FROM data_chapters WHERE chapter_id = ?", [(_cid(k),) for k in keys]
+            )
+        p["batches"] = p["batches"] + [keys]  # a new batch number, so finished batches stay done
+        print(f"retrying {len(keys)} failed chapters", flush=True)
+    with conn:  # chapters with no PDF on NCERT's site, or left out, are listed as coming soon
         for s in p["sizes"]:
-            if not s["bytes"]:
+            if not s["bytes"] or s["excluded"]:
                 row = _row(books[s["code"]], s["n"], -1) | {
                     "availability": store.COMING_SOON,
-                    "reason": "no_pdf",
+                    "reason": "excluded_large_pe" if s["excluded"] else "no_pdf",
                 }
                 store.save_chapter(conn, row)
     EXTRACTED.mkdir(parents=True, exist_ok=True)
@@ -302,11 +331,14 @@ def main() -> None:
         "--limit", type=int, default=None, help="stop after this many chapters (a trial run)"
     )
     ap.add_argument("--workers", type=int, default=3, help="parallel downloads")
+    ap.add_argument(
+        "--retry-failed", action="store_true", help="retry chapters whose download failed"
+    )
     a = ap.parse_args()
     if a.cmd == "plan":
         plan(a.batch_gb)
     elif a.cmd == "run":
-        run(a.limit, a.workers)
+        run(a.limit, a.workers, a.retry_failed)
     else:
         report()
 
