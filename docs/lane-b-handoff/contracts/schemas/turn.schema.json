@@ -1,0 +1,66 @@
+{
+  "additionalProperties": false,
+  "description": "One finalised student answer, after any mishearing repair was accepted.",
+  "properties": {
+    "turn_id": {
+      "title": "Turn Id",
+      "type": "string"
+    },
+    "pack_id": {
+      "title": "Pack Id",
+      "type": "string"
+    },
+    "topic_id": {
+      "title": "Topic Id",
+      "type": "string"
+    },
+    "phase": {
+      "enum": [
+        "warmup",
+        "explain",
+        "follow_up",
+        "check"
+      ],
+      "title": "Phase",
+      "type": "string"
+    },
+    "question": {
+      "title": "Question",
+      "type": "string"
+    },
+    "transcript": {
+      "description": "Accepted transcript; Hindi in Devanagari, English words in Latin, as spoken",
+      "title": "Transcript",
+      "type": "string"
+    },
+    "language": {
+      "enum": [
+        "en",
+        "hi",
+        "hinglish"
+      ],
+      "title": "Language",
+      "type": "string"
+    },
+    "idea_ids": {
+      "description": "Ideas to assess on this turn (whole topic for explain; target idea for follow-up)",
+      "items": {
+        "type": "string"
+      },
+      "title": "Idea Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "turn_id",
+    "pack_id",
+    "topic_id",
+    "phase",
+    "question",
+    "transcript",
+    "language",
+    "idea_ids"
+  ],
+  "title": "Turn",
+  "type": "object"
+}

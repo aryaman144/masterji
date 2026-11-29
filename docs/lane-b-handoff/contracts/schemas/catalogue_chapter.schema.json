@@ -1,0 +1,147 @@
+{
+  "additionalProperties": false,
+  "description": "One chapter the student can pick. The chapter picker reads these rows.",
+  "properties": {
+    "chapter_id": {
+      "description": "Stable id, e.g. 'ncert:jesc105' or 'diksha:do_3129...'",
+      "title": "Chapter Id",
+      "type": "string"
+    },
+    "board": {
+      "description": "Board the student names, e.g. 'CBSE', 'UP Board', 'State (Karnataka)'",
+      "title": "Board",
+      "type": "string"
+    },
+    "source_board": {
+      "description": "Whose book it is, e.g. 'NCERT' for CBSE",
+      "title": "Source Board",
+      "type": "string"
+    },
+    "class_level": {
+      "maximum": 12,
+      "minimum": 1,
+      "title": "Class Level",
+      "type": "integer"
+    },
+    "medium": {
+      "description": "Language of the textbook, e.g. 'English', 'Hindi'",
+      "title": "Medium",
+      "type": "string"
+    },
+    "subject": {
+      "title": "Subject",
+      "type": "string"
+    },
+    "book_title": {
+      "title": "Book Title",
+      "type": "string"
+    },
+    "book_code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "NCERT code like 'jesc1'",
+      "title": "Book Code"
+    },
+    "chapter_no": {
+      "minimum": 0,
+      "title": "Chapter No",
+      "type": "integer"
+    },
+    "chapter_title": {
+      "title": "Chapter Title",
+      "type": "string"
+    },
+    "chapter_title_alt": {
+      "description": "Other spoken names: Hindi title, Roman Hindi, short forms",
+      "items": {
+        "type": "string"
+      },
+      "title": "Chapter Title Alt",
+      "type": "array"
+    },
+    "source": {
+      "enum": [
+        "ncert-direct",
+        "diksha",
+        "state-portal"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "source_url": {
+      "title": "Source Url",
+      "type": "string"
+    },
+    "licence": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Licence"
+    },
+    "quality_score": {
+      "anyOf": [
+        {
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Extraction quality; below threshold = coming_soon",
+      "title": "Quality Score"
+    },
+    "availability": {
+      "default": "coming_soon",
+      "enum": [
+        "ready",
+        "auto_prepared",
+        "coming_soon"
+      ],
+      "title": "Availability",
+      "type": "string"
+    },
+    "pack_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pack Id"
+    }
+  },
+  "required": [
+    "chapter_id",
+    "board",
+    "source_board",
+    "class_level",
+    "medium",
+    "subject",
+    "book_title",
+    "chapter_no",
+    "chapter_title",
+    "source",
+    "source_url"
+  ],
+  "title": "CatalogueChapter",
+  "type": "object"
+}

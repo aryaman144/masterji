@@ -1,0 +1,35 @@
+{
+  "repeat": [
+    "dobara",
+    "dobara bolo",
+    "phir se",
+    "phir se bolo",
+    "repeat",
+    "again",
+    "say it again",
+    "फिर से",
+    "दोबारा",
+    "दोबारा बोलो"
+  ],
+  "wait": [
+    "ruko",
+    "ruk jao",
+    "ek minute",
+    "ek second",
+    "wait",
+    "hold on",
+    "रुको",
+    "रुक जाओ",
+    "एक मिनट"
+  ],
+  "skip": [
+    "baad mein",
+    "chhodo",
+    "skip",
+    "next",
+    "aage",
+    "बाद में",
+    "छोड़ो",
+    "अगला"
+  ]
+}

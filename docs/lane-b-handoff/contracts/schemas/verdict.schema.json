@@ -1,0 +1,139 @@
+{
+  "$defs": {
+    "IdeaVerdict": {
+      "additionalProperties": false,
+      "properties": {
+        "idea_id": {
+          "title": "Idea Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "shown",
+            "partial",
+            "not_shown",
+            "misconception"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "quote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exact words from THIS turn's transcript; required unless not_shown",
+          "title": "Quote"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "quote_verified": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by the server-side quote verifier, never by the LLM",
+          "title": "Quote Verified"
+        }
+      },
+      "required": [
+        "idea_id",
+        "status",
+        "confidence"
+      ],
+      "title": "IdeaVerdict",
+      "type": "object"
+    },
+    "SuspectTerm": {
+      "additionalProperties": false,
+      "description": "A word the transcript probably misheard (e.g. heard 'carbon monoxide', likely meant 'carbon dioxide').\nThe engine repeats it back (\"Maine ... suna, sahi hai?\") before any credit or gap is recorded.",
+      "properties": {
+        "heard": {
+          "title": "Heard",
+          "type": "string"
+        },
+        "likely_meant": {
+          "title": "Likely Meant",
+          "type": "string"
+        },
+        "idea_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Idea Id"
+        }
+      },
+      "required": [
+        "heard",
+        "likely_meant"
+      ],
+      "title": "SuspectTerm",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The judge's output for one student answer. The engine maps 'shown' on a follow-up turn to\n'shown after a nudge'; the engine (not the LLM) picks the next follow-up from pack priorities.",
+  "properties": {
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "turn_id": {
+      "title": "Turn Id",
+      "type": "string"
+    },
+    "ideas": {
+      "description": "Only ideas this turn was assessed on",
+      "items": {
+        "$ref": "#/$defs/IdeaVerdict"
+      },
+      "title": "Ideas",
+      "type": "array"
+    },
+    "suspect_terms": {
+      "items": {
+        "$ref": "#/$defs/SuspectTerm"
+      },
+      "title": "Suspect Terms",
+      "type": "array"
+    },
+    "off_topic": {
+      "default": false,
+      "title": "Off Topic",
+      "type": "boolean"
+    },
+    "grader": {
+      "description": "e.g. 'fake:recorded', 'fake:alias', or the live model id",
+      "title": "Grader",
+      "type": "string"
+    }
+  },
+  "required": [
+    "turn_id",
+    "ideas",
+    "grader"
+  ],
+  "title": "Verdict",
+  "type": "object"
+}

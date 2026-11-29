@@ -1,0 +1,45 @@
+{
+  "additionalProperties": false,
+  "description": "Maps a board + class range to whose books it uses (e.g. CBSE 1-12 -> NCERT).",
+  "properties": {
+    "board": {
+      "title": "Board",
+      "type": "string"
+    },
+    "classes": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Classes",
+      "type": "array"
+    },
+    "source_board": {
+      "title": "Source Board",
+      "type": "string"
+    },
+    "verified": {
+      "default": false,
+      "title": "Verified",
+      "type": "boolean"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    }
+  },
+  "required": [
+    "board",
+    "classes",
+    "source_board"
+  ],
+  "title": "BoardSource",
+  "type": "object"
+}

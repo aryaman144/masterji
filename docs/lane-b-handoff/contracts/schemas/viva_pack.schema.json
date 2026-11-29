@@ -1,0 +1,402 @@
+{
+  "$defs": {
+    "Idea": {
+      "additionalProperties": false,
+      "properties": {
+        "idea_id": {
+          "description": "Unique within the pack, e.g. 't2.i3'",
+          "title": "Idea Id",
+          "type": "string"
+        },
+        "priority": {
+          "description": "1 = most important; the engine targets the highest-priority missing idea",
+          "minimum": 1,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "statement": {
+          "$ref": "#/$defs/Text2"
+        },
+        "terms": {
+          "items": {
+            "$ref": "#/$defs/Term"
+          },
+          "title": "Terms",
+          "type": "array"
+        },
+        "shown_if": {
+          "description": "What the student must express (in any language/wording) to get credit",
+          "items": {
+            "type": "string"
+          },
+          "title": "Shown If",
+          "type": "array"
+        },
+        "not_enough": {
+          "description": "Answers that sound right but do not show the idea",
+          "items": {
+            "type": "string"
+          },
+          "title": "Not Enough",
+          "type": "array"
+        },
+        "misconceptions": {
+          "items": {
+            "$ref": "#/$defs/Misconception"
+          },
+          "title": "Misconceptions",
+          "type": "array"
+        },
+        "follow_ups": {
+          "description": "Changed-situation questions that probe this idea",
+          "items": {
+            "$ref": "#/$defs/Question"
+          },
+          "minItems": 1,
+          "title": "Follow Ups",
+          "type": "array"
+        },
+        "reteach": {
+          "$ref": "#/$defs/Text2",
+          "description": "Checked explanation, speakable in <= 40 s"
+        },
+        "check_question": {
+          "$ref": "#/$defs/Question"
+        },
+        "source_span": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "idea_id",
+        "priority",
+        "statement",
+        "shown_if",
+        "follow_ups",
+        "reteach",
+        "check_question"
+      ],
+      "title": "Idea",
+      "type": "object"
+    },
+    "Misconception": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "$ref": "#/$defs/Text2"
+        },
+        "correction": {
+          "$ref": "#/$defs/Text2"
+        }
+      },
+      "required": [
+        "text",
+        "correction"
+      ],
+      "title": "Misconception",
+      "type": "object"
+    },
+    "Question": {
+      "additionalProperties": false,
+      "properties": {
+        "q_id": {
+          "title": "Q Id",
+          "type": "string"
+        },
+        "text": {
+          "$ref": "#/$defs/Text2"
+        },
+        "kind": {
+          "enum": [
+            "warmup",
+            "explain",
+            "follow_up",
+            "check"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "style": {
+          "default": "practice",
+          "enum": [
+            "board",
+            "practice"
+          ],
+          "title": "Style",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "e.g. 'NCERT in-text question p.81' or 'CBSE SQP 2024-25'",
+          "title": "Source"
+        }
+      },
+      "required": [
+        "q_id",
+        "text",
+        "kind"
+      ],
+      "title": "Question",
+      "type": "object"
+    },
+    "SourceSpan": {
+      "additionalProperties": false,
+      "properties": {
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        },
+        "quote": {
+          "description": "Short supporting excerpt only; never whole passages (NCERT terms)",
+          "maxLength": 240,
+          "title": "Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote"
+      ],
+      "title": "SourceSpan",
+      "type": "object"
+    },
+    "Term": {
+      "additionalProperties": false,
+      "properties": {
+        "en": {
+          "title": "En",
+          "type": "string"
+        },
+        "hi_deva": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hi Deva"
+        },
+        "hi_latn": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hi Latn"
+        },
+        "aliases": {
+          "description": "Other accepted ways students say or spell it",
+          "items": {
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "misheard_as": {
+          "description": "Likely speech-to-text errors (e.g. 'carbon monoxide' for carbon dioxide): trigger the repeat-back, never credit",
+          "items": {
+            "type": "string"
+          },
+          "title": "Misheard As",
+          "type": "array"
+        }
+      },
+      "required": [
+        "en"
+      ],
+      "title": "Term",
+      "type": "object"
+    },
+    "Text2": {
+      "additionalProperties": false,
+      "description": "A line in English and Hindi (Devanagari). Hinglish is produced at runtime from these.",
+      "properties": {
+        "en": {
+          "title": "En",
+          "type": "string"
+        },
+        "hi": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hi"
+        }
+      },
+      "required": [
+        "en"
+      ],
+      "title": "Text2",
+      "type": "object"
+    },
+    "Topic": {
+      "additionalProperties": false,
+      "properties": {
+        "topic_id": {
+          "title": "Topic Id",
+          "type": "string"
+        },
+        "title": {
+          "$ref": "#/$defs/Text2"
+        },
+        "order": {
+          "title": "Order",
+          "type": "integer"
+        },
+        "warmup": {
+          "items": {
+            "$ref": "#/$defs/Question"
+          },
+          "minItems": 1,
+          "title": "Warmup",
+          "type": "array"
+        },
+        "explain_prompt": {
+          "$ref": "#/$defs/Question"
+        },
+        "ideas": {
+          "items": {
+            "$ref": "#/$defs/Idea"
+          },
+          "minItems": 1,
+          "title": "Ideas",
+          "type": "array"
+        }
+      },
+      "required": [
+        "topic_id",
+        "title",
+        "order",
+        "warmup",
+        "explain_prompt",
+        "ideas"
+      ],
+      "title": "Topic",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "pack_id": {
+      "title": "Pack Id",
+      "type": "string"
+    },
+    "chapter_id": {
+      "title": "Chapter Id",
+      "type": "string"
+    },
+    "chapter_title": {
+      "$ref": "#/$defs/Text2"
+    },
+    "class_level": {
+      "title": "Class Level",
+      "type": "integer"
+    },
+    "subject": {
+      "title": "Subject",
+      "type": "string"
+    },
+    "medium": {
+      "title": "Medium",
+      "type": "string"
+    },
+    "origin": {
+      "enum": [
+        "hand_written",
+        "auto_generated"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "reviewed": {
+      "default": false,
+      "title": "Reviewed",
+      "type": "boolean"
+    },
+    "reviewer": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reviewer"
+    },
+    "generator": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Model + prompt version for auto_generated packs",
+      "title": "Generator"
+    },
+    "topics": {
+      "items": {
+        "$ref": "#/$defs/Topic"
+      },
+      "minItems": 1,
+      "title": "Topics",
+      "type": "array"
+    }
+  },
+  "required": [
+    "pack_id",
+    "chapter_id",
+    "chapter_title",
+    "class_level",
+    "subject",
+    "medium",
+    "origin",
+    "topics"
+  ],
+  "title": "VivaPack",
+  "type": "object"
+}
