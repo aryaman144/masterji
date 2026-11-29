@@ -144,15 +144,16 @@ export class MicMeter {
 }
 
 let cachedVoice: SpeechSynthesisVoice | null = null;
+let manifest: Record<string, string> = {};
 
 function pickVoice(): SpeechSynthesisVoice | null {
   if (cachedVoice) return cachedVoice;
   const voices = window.speechSynthesis?.getVoices() ?? [];
+  // Local (offline) voices first: Chrome's online "Google" voices can wedge the speech queue.
   const prefs = [
-    (v: SpeechSynthesisVoice) => /google/i.test(v.name) && v.lang === "hi-IN",
-    (v: SpeechSynthesisVoice) => /lekha|kiyara|veena|neerja|swara/i.test(v.name),
+    (v: SpeechSynthesisVoice) => v.name === "Lekha",
+    (v: SpeechSynthesisVoice) => v.lang === "hi-IN" && v.localService,
     (v: SpeechSynthesisVoice) => v.lang === "hi-IN",
-    (v: SpeechSynthesisVoice) => v.lang === "en-IN" && /female|veena|neerja|heera/i.test(v.name),
     (v: SpeechSynthesisVoice) => v.lang === "en-IN",
   ];
   for (const p of prefs) {
@@ -168,40 +169,68 @@ export function warmVoices() {
     cachedVoice = null;
     pickVoice();
   });
+  fetch("/audio/manifest.json")
+    .then((r) => (r.ok ? r.json() : {}))
+    .then((m) => (manifest = m))
+    .catch(() => {});
 }
 
-export function speak(text: string, opts: { muted?: boolean } = {}): { done: Promise<void>; cancel: () => void } {
-  const synth = window.speechSynthesis;
-  if (!synth || opts.muted) {
-    // Approximate reading time so the flow still paces naturally.
-    let timer = 0;
-    const done = new Promise<void>((res) => {
-      timer = window.setTimeout(res, Math.min(6000, 600 + text.length * 45));
+function readingTime(text: string) {
+  return Math.min(9000, 700 + text.length * 55);
+}
+
+type Handle = { done: Promise<void>; cancel: () => void };
+
+function silent(text: string): Handle {
+  let timer = 0;
+  let resolve!: () => void;
+  const done = new Promise<void>((res) => {
+    resolve = res;
+    timer = window.setTimeout(res, readingTime(text));
+  });
+  return { done, cancel: () => { clearTimeout(timer); resolve(); } };
+}
+
+// Fixed lines play from pre-rendered audio (public/audio, made by scripts/render-voice.ts).
+// Anything else falls back to speechSynthesis, with a guard for Chrome's stuck queue.
+export function speak(text: string, opts: { muted?: boolean } = {}): Handle {
+  if (opts.muted) return silent(text);
+  const file = manifest[text];
+  if (file) {
+    const audio = new Audio(`/audio/${file}`);
+    let resolve!: () => void;
+    const done = new Promise<void>((res) => (resolve = res));
+    audio.onended = () => resolve();
+    audio.onerror = () => resolve();
+    audio.play().catch(() => {
+      // autoplay blocked or decode error: keep the pacing
+      window.setTimeout(resolve, readingTime(text));
     });
-    return { done, cancel: () => clearTimeout(timer) };
+    return { done, cancel: () => { audio.pause(); resolve(); } };
   }
-  synth.cancel();
+  const synth = window.speechSynthesis;
+  if (!synth) return silent(text);
   const u = new SpeechSynthesisUtterance(text);
   const v = pickVoice();
   if (v) {
     u.voice = v;
     u.lang = v.lang;
   }
-  u.rate = 1.0;
-  u.pitch = 1.05;
   let resolve!: () => void;
   const done = new Promise<void>((res) => (resolve = res));
+  let started = false;
+  u.onstart = () => (started = true);
   u.onend = () => resolve();
   u.onerror = () => resolve();
-  // Chrome sometimes never fires onend for long text; guard with a timeout.
-  const guard = window.setTimeout(resolve, 2500 + text.length * 90);
-  done.finally(() => clearTimeout(guard));
-  synth.speak(u);
-  return {
-    done,
-    cancel: () => {
+  // If speech never starts (wedged engine), give up quietly and keep the pacing.
+  const stuck = window.setTimeout(() => {
+    if (!started) {
       synth.cancel();
-      resolve();
-    },
-  };
+      window.setTimeout(resolve, readingTime(text));
+    }
+  }, 1500);
+  const guard = window.setTimeout(resolve, 2500 + text.length * 90);
+  done.finally(() => { clearTimeout(stuck); clearTimeout(guard); });
+  synth.speak(u);
+  return { done, cancel: () => { synth.cancel(); resolve(); } };
 }

@@ -4,6 +4,7 @@
 
 import type { Chapter, Idea, L, Topic } from "../content/lifeProcesses";
 import { SAMPLE_ANSWERS } from "../content/lifeProcesses";
+import { LINES } from "./lines";
 import { MicMeter, Recognizer, recognitionLang, speak, speechSupported, type TalkLanguage } from "./speech";
 
 export type Floor = "examiner_thinking" | "examiner_speaking" | "student_ready" | "student_listening" | "done";
@@ -81,17 +82,7 @@ function norm(s: string) {
   return s.toLowerCase().replace(/[.,!?।"“”']/g, " ").replace(/\s+/g, " ").trim();
 }
 
-const LINES = {
-  greet: (n: string): L => ({ hi: `नमस्ते ${n}। Book बंद करो। हम एक एक topic करके चलेंगे।`, en: `Hello ${n}. Close your book. We will go topic by topic.` }),
-  nudge: { hi: "कोई बात नहीं, जो याद है वही बोलो।", en: "No problem, just say whatever you remember." },
-  empty: { hi: "कुछ सुनाई नहीं दिया। Button दबाकर फिर से बोलो।", en: "I didn't hear anything. Tap the button and speak again." },
-  more: { hi: "थोड़ा और खुलकर बताओ।", en: "Tell me a little more." },
-  allDone: { hi: "अच्छा, आज के topics हो गए।", en: "Good, that's today's topics." },
-  revisit: { hi: "एक idea दोबारा देखते हैं।", en: "Let's look at one idea again." },
-  perfect: (n: string): L => ({ hi: `शाबाश ${n}! सारे ideas तुमने ख़ुद समझाए।`, en: `Well done ${n}! You explained every idea yourself.` }),
-  fixed: (n: string): L => ({ hi: `बिल्कुल सही, ${n}। ये अब पक्का हो गया।`, en: `Exactly right, ${n}. That one is fixed now.` }),
-  later: { hi: "कोई बात नहीं। ये अगली बार फिर करेंगे।", en: "No problem. We'll do this one again next time." },
-};
+
 
 function quoteAround(text: string, kw: string): string {
   const parts = text.split(/(?<=[.!?।])\s+|,\s+(?=aur|and|phir|then)/i);
@@ -168,7 +159,7 @@ export class MockViva {
       if (!this.meterOpen) this.set({ micDenied: true });
       this.meter.onLevel = (l) => this.set({ level: l });
     }
-    await this.say(this.t(LINES.greet(this.o.name)), "greeting");
+    await this.say(this.t(LINES.greet(this.o.name)), "greeting", false, this.t(LINES.greet("")));
     this.openTopic();
   }
 
@@ -197,13 +188,13 @@ export class MockViva {
     await new Promise((r) => setTimeout(r, ms));
   }
 
-  private async say(text: string, kind: string, asQuestion = false) {
+  private async say(text: string, kind: string, asQuestion = false, audioText = text) {
     if (this.destroyed) return;
     this.lastExaminerLine = text;
     this.addLine("examiner", text, kind);
     if (asQuestion) this.set({ question: text });
     this.set({ floor: "examiner_speaking", notice: "Masterji is speaking · tap to interrupt" });
-    const h = speak(text, { muted: this.o.muted });
+    const h = speak(audioText, { muted: this.o.muted });
     this.speaking = h;
     await h.done;
     this.speaking = null;
@@ -474,7 +465,7 @@ export class MockViva {
     const gaps = Object.values(this.s.ideas).filter((r) => r.state === "not_shown");
     if (gaps.length === 0) {
       this.set({ reteach: null, gapFixed: null });
-      await this.say(this.t(LINES.perfect(this.o.name)), "closing");
+      await this.say(this.t(LINES.perfect(this.o.name)), "closing", false, this.t(LINES.perfect("")));
       return this.finish();
     }
     const top = [...gaps].sort((a, b) => b.idea.weight - a.idea.weight)[0];
@@ -500,7 +491,7 @@ export class MockViva {
       const id = this.s.reteach.idea.id;
       const r = this.s.ideas[id];
       this.set({ ideas: { ...this.s.ideas, [id]: { ...r, state: "after_hint", quote: r.quote || "(fixed in the check question)" } }, gapFixed: true });
-      await this.say(this.t(LINES.fixed(this.o.name)), "closing");
+      await this.say(this.t(LINES.fixed(this.o.name)), "closing", false, this.t(LINES.fixed("")));
     } else {
       this.set({ gapFixed: false });
       await this.say(this.t(LINES.later), "closing");
