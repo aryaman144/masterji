@@ -1,0 +1,29 @@
+# Masterji. `docker compose up` works with no .env and no keys (sample mode).
+# Every key is optional and empty by default; set them in your local .env for live mode.
+services:
+  app:
+    build:
+      context: .
+      target: app  # the Dockerfile's last stage is the gate's test image
+    image: masterji:latest
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      VOICE_TRANSPORT: ${VOICE_TRANSPORT:-realtime}
+      SARVAM_STT_ENDPOINTING: ${SARVAM_STT_ENDPOINTING:-manual}
+      SARVAM_TTS_VOICE: ${SARVAM_TTS_VOICE:-}
+      SAFETY_SILENCE_SECS: ${SAFETY_SILENCE_SECS:-3.0}
+      NUDGE_SECS: ${NUDGE_SECS:-6.0}
+      EXPLAIN_MAX_SECS: ${EXPLAIN_MAX_SECS:-90.0}
+      JUDGE_DELAY_MS: ${JUDGE_DELAY_MS:-0}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    volumes:
+      - masterji-data:/data
+    restart: unless-stopped
+
+volumes:
+  masterji-data:
