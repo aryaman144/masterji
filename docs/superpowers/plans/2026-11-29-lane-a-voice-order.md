@@ -2365,9 +2365,21 @@ if __name__ == "__main__":
 
 > **Ask Aryaman first (D52):** confirm `SARVAM_API_KEY` is still in `.env` (live STT and TTS run for every delay step, about 50 turns of speech credit).
 
-- [ ] **Step 1:** Live keys on; for `JUDGE_DELAY_MS` in 500, 1000, 1500, 2000, 2500: restart the server, run `uv run python scripts/ws_client.py --wav tests/fixtures/hinglish_16k.wav --turns 10`, record median and P95.
-- [ ] **Step 2:** Judge budget = largest delay where median ≤ 3.5 s and P95 ≤ 5.0 s, minus the browser jitter buffer (240 ms). Post it as the bake-off's hard limit on judge time. Add a row to the decision log.
-- [ ] **Step 3 (D27):** the budget covers the whole judge call **including** the optional follow-up question (about 20 to 30 extra output tokens). Task 8 times candidates with the follow-up fields in the output, not verdicts alone.
+- [x] **Step 1:** Live keys on; for `JUDGE_DELAY_MS` in 500, 1000, 1500, 2000, 2500: restart the server, run `uv run python scripts/ws_client.py --wav tests/fixtures/hinglish_16k.wav --turns 10`, record median and P95.
+- [x] **Step 2:** Judge budget = largest delay where median ≤ 3.5 s and P95 ≤ 5.0 s, minus the browser jitter buffer (240 ms). Post it as the bake-off's hard limit on judge time. Add a row to the decision log.
+- [x] **Step 3 (D27):** the budget covers the whole judge call **including** the optional follow-up question (about 20 to 30 extra output tokens). Task 8 times candidates with the follow-up fields in the output, not verdicts alone.
+
+> **Result, 30 Nov 03:40 (live Sarvam STT and TTS, FakeGrader with `JUDGE_DELAY_MS`, the 6.1 s clip, 10 turns per step; the warm-up turn is not judged, so 9 samples each; first examiner audio after the tap, server-side, plus 240 ms for the browser):**
+>
+> | Judge delay | Median | P95 | Within 3.5 s / 5.0 s |
+> |---|---|---|---|
+> | 500 ms | 1240 ms | 1737 ms | yes |
+> | 1000 ms | 1729 ms | 1743 ms | yes |
+> | 1500 ms | 2234 ms | 2622 ms | yes |
+> | 2000 ms | 2729 ms | 2801 ms | yes |
+> | 2500 ms | 3243 ms | 3579 ms | yes |
+>
+> Everything except the judge costs about 740 ms at the median (STT final about 290 ms, Bulbul first audio about 210 ms, browser 240 ms), so the median limit binds first, at about 2.75 s of judge time. **Judge budget (D60): 2.5 s per call, the largest tested step**, including the follow-up question in the same output (Step 3). The 240 ms is already added above, so it is not subtracted again. Groq `gpt-oss-120b` took 0.5 to 1.0 s at `low` and 1.25 to 1.45 s at `medium` in the short-prompt probe, so both fit; Task 8 Step 5b re-times it with the real prompt.
 
 ### Task 8: `llm` contract, Groq client, judge, accuracy and timing check (moved to Aryaman, D3; D59)
 
@@ -2857,6 +2869,7 @@ Ordered by how soon they block work. Status: done = already in this plan's code;
 | D56 | Winner check pass bar (S12) | No false credit, at least 7 of 8 verdicts matching, judge time with the real prompt within the Task 7 budget; ~~else the runner-up~~ (D59: if it fails, fix the prompt once, then `reasoning_effort=medium`, or `gpt-oss-20b` for time); if none passes, ship it and log it | No bar | Task 8 |
 | D57 | Keyless judge (S13) | The FakeGrader (recorded verdicts per sample turn, including a follow-up and a `missing` note, with the `judge_delay_ms` knob) moves from Task 8 Step 6 into Task 3c; `KeywordJudge` is retired | Keep the keyword judge with demo terms | Tasks 3c, 7, 8 |
 | D59 | LLM for the judge (30 Nov, Aryaman) | Groq `openai/gpt-oss-120b`, no model comparison; only the D53 accuracy check on 8 items plus timing, through the real judge with the real prompt. `reasoning_effort=low`, strict `json_schema`. Upgrade to Groq's Developer plan before the demo (1K requests a day, 8K tokens a minute now) | Bake-off of 5 candidates (Q14); Mistral Large 4 (always reasons, slower) | Tasks 7, 8, 11 |
+| D60 | Judge time budget (Task 7) | 2.5 s per judge call including the follow-up question: the largest tested delay where first examiner audio (plus 240 ms for the browser) stays within a 3.5 s median and 5.0 s P95 (measured 3243 ms and 3579 ms) | Extrapolated ceiling about 2.75 s (untested) | Tasks 8, 11 |
 | D58 | Hitting the 60-minute cap mid-chapter (S14) | Finish the current section, mark the sections not reached `not_assessed` (not gaps), then the normal ending | Cut immediately | Tasks 3c, 11 |
 | D46 | Chips on the viva screen (S5a) | The current section's number and title plus one dot per section coloured by its state | One chip per section; current section only | Shubhra's screens; Task 3c |
 | D47 | Report per section (S5b) | State, the student's checked quote, and for a not-shown section a one-line "revise this" note from the judge (`missing`, at most 120 characters) | State and quote only; add the re-teach text | Task 8; Lane B report |
