@@ -89,7 +89,7 @@
 | 5 | Live STT/TTS, Deepgram failover, REST flag | 3, 4 | 2 |
 | 6 | G1 gate in Docker, tag `safety-net` | 3, Docker files | 1 |
 | 7 | Judge-budget sweep | 4, 5 | 2 |
-| 8 | Bake-off, `llm` contract, LLM client, judge (D3) | 7, keys | 2 (done by mid-afternoon) |
+| 8 | `llm` contract, Groq client, judge, accuracy and timing check (D3, D59) | 7, keys (done) | 2 (done by mid-afternoon) |
 | 9 | Pack loader and live judge swap | 8, Lane B `load_pack` | 2 to 3 |
 | 10 | Browser audio + `useViva()` | 1, Shubhra's Vite setup | 1 to 2 |
 | 11 | Hardening (resume, errors, limits) | G2 numbers | 3 to 4 |
@@ -97,7 +97,7 @@
 
 **Build order from 29 Nov 22:30:** 6 → 4 (live part) → 5 → 3c → 8 → 9 → 10 → 11 → 12. Docker first because the keyless `docker compose up` is a pass/fail submission rule (R2 FAQ, 29 Nov). Live voice next because the 29 Nov 6 pm REST cut-off passed with live voice untested, so Task 4 decides realtime vs REST. Task 3c before 8 because the judge prompt's topic and state blocks (D34) are built on the topic loop. If behind at 30 Nov noon: AI-written openers fall back to the pack's (D33 keeps working), and Task 12 is dropped.
 
-Task 4 sits right after the backbone so the 6 pm REST decision is informed on the first morning. Task 7 runs before the bake-off so our measured share of the 3.5 s becomes a hard limit in the bake-off ranking.
+Task 4 sits right after the backbone so the 6 pm REST decision is informed on the first morning. Task 7 runs before Task 8 so our measured share of the 3.5 s becomes the judge's hard time limit in the Task 8 check (D59).
 
 ---
 
@@ -2369,13 +2369,23 @@ if __name__ == "__main__":
 - [ ] **Step 2:** Judge budget = largest delay where median ≤ 3.5 s and P95 ≤ 5.0 s, minus the browser jitter buffer (240 ms). Post it as the bake-off's hard limit on judge time. Add a row to the decision log.
 - [ ] **Step 3 (D27):** the budget covers the whole judge call **including** the optional follow-up question (about 20 to 30 extra output tokens). Task 8 times candidates with the follow-up fields in the output, not verdicts alone.
 
-### Task 8: Bake-off, `llm` contract, LLM client and judge (moved to Aryaman, D3)
+### Task 8: `llm` contract, Groq client, judge, accuracy and timing check (moved to Aryaman, D3; D59)
 
-> **Ask Aryaman first (D52):** the bake-off keys in the bible's `bakeoff/.env` (`OPENROUTER_API_KEY`, `GROQ_API_KEY`, `SARVAM_API_KEY`, and a Google AI Studio key for Gemma 4 and Gemini Flash-Lite, whose variable name Step 1 adds to the harness), his go for the ~30-minute run (20-minute rule), and after the run the winner's key as `LLM_API_KEY` in the app's `.env`.
+> **Keys (D52): done.** `LLM_PROVIDER=groq`, `LLM_MODEL=openai/gpt-oss-120b`, `LLM_API_KEY` are in the app's `.env` (30 Nov).
+>
+> **D59 replaces the bake-off (30 Nov, Aryaman):** no model comparison. The judge is Groq `openai/gpt-oss-120b`; the only measurement is the D53 accuracy check on 8 items plus timing, run through the real judge code with the real three-block prompt. Superseded below: the bake-off keys, the harness port, the candidate list, the ranking and the STT clip comparison (Deepgram is proven live as failover in Task 5). Kept: the `llm` contract, quote verifier, three-block prompt, D54 shown rule, D47 `missing`, D55 context, streaming (D37), re-teach from checked content (D38).
+>
+> **Groq facts (docs and a probe, 30 Nov):**
+> - Endpoint `https://api.groq.com/openai/v1/chat/completions` (OpenAI-compatible; the installed `openai` or `httpx` client works), `Authorization: Bearer $LLM_API_KEY`.
+> - `response_format: {"type": "json_schema", "json_schema": {"name", "strict": true, "schema"}}`: constrained decoding on gpt-oss-120b. Strict mode needs every property in `required` and `additionalProperties: false` on every object; optional fields are `["string", "null"]`. No streaming and no tools with structured output, so the judge reply is whole (fine: it is validated whole).
+> - `reasoning_effort` `low` / `medium` / `high`; `include_reasoning: false` drops the reasoning text. Start with `low`.
+> - Prompt caching on gpt-oss-120b: exact-prefix match, cached tokens do not count toward the per-minute limit and cost half. The D34 block order (behaviour, topic, state) is what makes it hit.
+> - Probe (one section, 3 answers, short prompt): `low` 530 to 980 ms, about 280 tokens in and 170 to 200 out; `medium` 1250 to 1440 ms, about 500 out. Valid strict JSON every time. All 3 answers came back `not_shown` (the full answer left out oxygen): the D54 rule is strict, as accepted. The Hindi follow-ups used `आप` and `क्लोरोफिल`; the behaviour block must ask for `तुम` and NCERT Hindi terms (`पर्णहरित`).
+> - **Limits on this account:** 1,000 requests a day, 8,000 tokens a minute (response headers). At about 1.5K to 2.5K tokens per judge call that is roughly 3 to 5 calls a minute before caching and about 100 to 130 calls a day: a few concurrent students and about 10 full sessions a day. Upgrade to Groq's Developer plan (Settings › Billing › Plans) before the demo and judging; on HTTP 429, a timeout or invalid JSON the call is retried once; if that fails too, the turn gets the pack's next written follow-up with no state change (a verdict is never invented) and the failure is logged.
 
 **Files:**
 - Create: `contracts/llm/llm.py`, `contracts/verdict/verdict.py`, `server/llm/client.py`, `server/llm/judge.py`, `server/llm/quote.py`, `server/llm/prompts/judge.md`, `fakes/grader.py`, `server/llm/tests/test_quote.py`, `server/llm/tests/test_judge.py`
-- Port: the bible's `bakeoff/` (24 judge items, 20-clip STT recorder) into `bakeoff/`
+- ~~Port: the bible's `bakeoff/`~~ (D59). Create instead: `server/llm/tests/fixtures/judge_check.jsonl` (items j01 to j08 relabelled per section by the D54 rule) and `scripts/judge_check.py` (runs them through the real judge, prints verdict agreement, false credit and timing)
 
 **Interfaces:**
 - Produces (contract, not run):
@@ -2409,8 +2419,8 @@ class LLM(Protocol):
 > - `contracts/verdict/verdict.py` is already created in Task 1 Step 5b (binary `JudgeStatus`, `FollowUp`, `JudgeResult`). Task 8 creates only `contracts/llm/llm.py`, with `async def judge(self, turn_text: str, turn_id: str, pack: "VivaPack") -> JudgeResult`.
 > - **Prompt:** keep the bible bake-off's judge prompt and output shape (`{"ideas":[{"idea_id","status","quote","confidence"}],"follow_up_target","follow_up_question"}`) so its measured numbers apply. The client maps `shown_unaided` → `shown`, and `follow_up_target` + `follow_up_question` → `FollowUp` (or `None` when the target is null or the question is empty).
 > - **Quote verifier (Step 3):** a `shown` verdict whose quote is not in this turn's transcript is downgraded to `not_shown` (not `missing`), with `quote=""`.
-> - **Bake-off ranking (Step 2):** lowest false credit among models with ≥ 95% valid JSON; then time to first token; follow-up target accuracy (`fu_best` / `fu_acc`) only breaks ties, since under D45 the target is always the current section; drop any model over the Task 7 budget measured with follow-up fields included.
-> - **Winner check per section (D53, Step 2b):** after the ranking, relabel 8 items per section and run the winner on them with the real three-block prompt (D34, D41, D55). Default items: j01 to j08 (Life Processes, the demo and showcase chapter; 6 of the 7 kinds, all but off-topic), section text fetched locally (books stay out of the public repo), one expected verdict each by the D54 rule, and "follow-up needed" instead of a target. The same run times the judge with the real prompt against the Task 7 budget, because the harness prompt is shorter. Pass bar and the runner-up rule: open item S12.
+> - ~~**Bake-off ranking (Step 2):**~~ (D59: no ranking) lowest false credit among models with ≥ 95% valid JSON; then time to first token; follow-up target accuracy (`fu_best` / `fu_acc`) only breaks ties, since under D45 the target is always the current section; drop any model over the Task 7 budget measured with follow-up fields included.
+> - **Accuracy and timing check (D53 as changed by D59):** relabel 8 items per section and run `openai/gpt-oss-120b` on them with the real three-block prompt (D34, D41, D55). Default items: j01 to j08 (Life Processes, the demo and showcase chapter; 6 of the 7 kinds, all but off-topic), section text fetched locally (books stay out of the public repo), one expected verdict each by the D54 rule, and "follow-up needed" instead of a target. The same run times the judge with the real prompt against the Task 7 budget, because the harness prompt is shorter. Pass bar and the runner-up rule: open item S12.
 > - **Judge tests (Step 5):** `test_maps_bakeoff_shape_to_judge_result`, `test_null_target_gives_no_follow_up`, `test_bad_quote_downgrades_to_not_shown`, `test_one_llm_call_per_turn`.
 > - **FakeGrader (Step 6):** returns recorded `JudgeResult`s, including one with a follow-up, so sample mode exercises the D27 path.
 
@@ -2425,13 +2435,14 @@ class LLM(Protocol):
 > - **Re-teach (D38)** is written only from the topic block's checked content.
 > - **Quote check:** build the strict check as written above. Q12 is reopened once this task's bake-off gives false-credit and false-reject numbers.
 
-- [ ] **Step 1:** Port the bible harness; add candidates Gemma 4 26B-A4B, Gemma 4 31B, Gemini Flash-Lite, a Groq model, Sarvam-105B; add Deepgram Nova-3 (`multi` and `hi`) to the 20 STT clips (D12).
-- [ ] **Step 2:** Run the bake-off (about 30 min, log it as a 20-minute-rule run). Rank: lowest false credit among models with ≥ 95% valid JSON, then time to first token, and drop any model whose judge time exceeds the Task 7 budget. Check the free quota covers about 7k pack builds. Record the winner in the decision log.
+- [ ] ~~**Step 1:** Port the bible harness; add candidates~~ (D59: no comparison).
+- [ ] ~~**Step 2:** Run the bake-off~~ (D59). Replaced by Step 5b. Note for Lane B: this key's daily limit cannot cover about 7k pack builds; pack building must not depend on it.
 - [ ] **Step 3: Quote verifier test first.** `server/llm/tests/test_quote.py`: a quote that appears in the turn (Devanagari or Latin, case and spacing ignored) passes; a quote not in the turn is rejected and its verdict downgraded to `missing`.
-- [ ] **Step 4:** `server/llm/client.py`: one client for the winning provider; `complete_json` validates against the schema and retries once with the validation error appended; no student names in prompts (Q11).
+- [ ] **Step 4:** `server/llm/client.py`: one Groq client (`LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` added to `contracts/config`; strict `json_schema`, `reasoning_effort=low`, `include_reasoning=false`, temperature 0, one retry on 429 or invalid JSON); `complete_json` validates against the schema and retries once with the validation error appended; no student names in prompts (Q11).
 - [ ] **Step 5:** `server/llm/judge.py`: builds the prompt from the turn and the pack's ideas, calls `complete_json` once, runs the quote verifier, returns `list[Verdict]`. Test with a recorded model response (no network).
+- [ ] **Step 5b (D53, D56, D59): accuracy and timing check.** Relabel j01 to j08 per section (expected verdict by the D54 rule; "follow-up needed" instead of a target); run `uv run python scripts/judge_check.py` against the live model with the real three-block prompt, 3 passes. Pass bar (D56): no false credit, at least 7 of 8 matching, and judge time median and p95 within the Task 7 budget. If accuracy fails: fix the prompt once, then try `reasoning_effort=medium` if the budget allows. If time fails: `openai/gpt-oss-20b` with the same prompt. If neither passes, ship gpt-oss-120b and log the numbers. About 15 minutes of runs.
 - [ ] **Step 6:** ~~`fakes/grader.py`~~ moved to Task 3c (D57); here, only add the live judge's recorded responses for its tests.
-- [ ] **Step 7:** Commit `[aryaman] bake-off winner, llm contract, judge`.
+- [ ] **Step 7:** Commit `[aryaman] Groq judge, llm contract, accuracy and timing check`.
 
 ### Task 9: Pack loader and the live judge swap
 
@@ -2843,8 +2854,9 @@ Ordered by how soon they block work. Status: done = already in this plan's code;
 | D53 | Judge items (S6) | Option C: rank models with the bake-off as it is, then check only the winner on 8 items relabelled per section (about 30 to 40 min) | Relabel all 24; run as is | Task 8 |
 | D54 | What counts as "shown" for a section (S10) | Shown when the student explains the section's main points in their own words with no wrong concept; one missing main point means not shown. A starting rule, to be tuned on real answers | Lenient: the gist is enough | Tasks 3c, 8 |
 | D55 | Judge context (S11) | The current section's full questions and answers, every section's state, and a one-line list of questions asked in earlier sections; earlier answers dropped. Code keeps every asked question for the duplicate check | The whole session in every call (D45 as first written) | Task 8 |
-| D56 | Winner check pass bar (S12) | No false credit, at least 7 of 8 verdicts matching, judge time with the real prompt within the Task 7 budget; else the runner-up on the same 8; if none passes, ship the best and log it | No bar | Task 8 |
+| D56 | Winner check pass bar (S12) | No false credit, at least 7 of 8 verdicts matching, judge time with the real prompt within the Task 7 budget; ~~else the runner-up~~ (D59: if it fails, fix the prompt once, then `reasoning_effort=medium`, or `gpt-oss-20b` for time); if none passes, ship it and log it | No bar | Task 8 |
 | D57 | Keyless judge (S13) | The FakeGrader (recorded verdicts per sample turn, including a follow-up and a `missing` note, with the `judge_delay_ms` knob) moves from Task 8 Step 6 into Task 3c; `KeywordJudge` is retired | Keep the keyword judge with demo terms | Tasks 3c, 7, 8 |
+| D59 | LLM for the judge (30 Nov, Aryaman) | Groq `openai/gpt-oss-120b`, no model comparison; only the D53 accuracy check on 8 items plus timing, through the real judge with the real prompt. `reasoning_effort=low`, strict `json_schema`. Upgrade to Groq's Developer plan before the demo (1K requests a day, 8K tokens a minute now) | Bake-off of 5 candidates (Q14); Mistral Large 4 (always reasons, slower) | Tasks 7, 8, 11 |
 | D58 | Hitting the 60-minute cap mid-chapter (S14) | Finish the current section, mark the sections not reached `not_assessed` (not gaps), then the normal ending | Cut immediately | Tasks 3c, 11 |
 | D46 | Chips on the viva screen (S5a) | The current section's number and title plus one dot per section coloured by its state | One chip per section; current section only | Shubhra's screens; Task 3c |
 | D47 | Report per section (S5b) | State, the student's checked quote, and for a not-shown section a one-line "revise this" note from the judge (`missing`, at most 120 characters) | State and quote only; add the re-teach text | Task 8; Lane B report |
