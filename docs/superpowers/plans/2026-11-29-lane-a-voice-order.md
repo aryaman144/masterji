@@ -2337,14 +2337,23 @@ if __name__ == "__main__":
 
 `server/voice/services.py` from Task 3 already builds these; this task proves them live.
 
-- [ ] **Step 1:** Live run with Sarvam only (Task 4 command, 10 turns); measure Bulbul first audio over 18 samples (`first_audio` timings).
-- [ ] **Step 2:** Add `DEEPGRAM_API_KEY`; run 10 turns; then force failover by setting a wrong `SARVAM_API_KEY`. Expected: log line from `on_service_switched`, transcripts continue from Deepgram.
-- [ ] **Step 3:** `VOICE_TRANSPORT=rest`; run 10 turns. Expected: same captions; note latency difference.
-- [ ] **Step 3b:** Set `SARVAM_TTS_VOICE` to the Hindi and English voices Shubhra picks from Sarvam's catalogue (D14).
+- [x] **Step 1:** Live run with Sarvam only (Task 4 command, 10 turns); measure Bulbul first audio over 18 samples (`first_audio` timings).
+- [x] **Step 2:** Add `DEEPGRAM_API_KEY`; run 10 turns; then force failover by setting a wrong `SARVAM_API_KEY`. Expected: log line from `on_service_switched`, transcripts continue from Deepgram.
+- [x] **Step 3:** `VOICE_TRANSPORT=rest`; run 10 turns. Expected: same captions; note latency difference.
+- [x] **Step 3b:** Set `SARVAM_TTS_VOICE` to the Hindi and English voices Shubhra picks from Sarvam's catalogue (D14).
 - [ ] **Step 3c:** Fixed lines from `server/engine/lines.py` are pre-rendered offline to 24 kHz mono WAV (D21) and played instead of live TTS; renderer per Q9.
 - [ ] **Step 3d (STT hints, checked in Pipecat 1.17.0 source):** realtime `SarvamRealtimeSTTService` takes `keyterms` only when its WebSocket connects (a constructor argument, at most 50 terms of 64 characters; not a runtime setting: `config.update` accepts only language, stream type, mode, prompt and VAD tuning), so hints can't be swapped per section without reconnecting. The REST service sends `keyterms` with every request. Deepgram's `keyterm` is a setting, applied by reconnecting. Plan: one chapter-wide hint list at connect, when per-section terms are added (S4, later). Test here whether the runtime-updatable `prompt` biases recognition toward the current section's terms (Sarvam documents it only as a decoding prompt; unverified).
-- [ ] **Step 4:** Add `pytest.mark.live` tests that wrap Steps 1 to 3 with the client (skip when keys are absent).
-- [ ] **Step 5:** Commit `[aryaman] live Sarvam, Deepgram failover, REST path`.
+- [x] **Step 4:** Add `pytest.mark.live` tests that wrap Steps 1 to 3 with the client (skip when keys are absent).
+- [x] **Step 5:** Commit `[aryaman] live Sarvam, Deepgram failover, REST path`.
+
+> **Live results, 30 Nov 02:00 to 02:40 (headless client, real-time pacing, the 6.1 s Hinglish clip):**
+> - **Sarvam realtime (Steps 1, 2):** 20 Bulbul samples, first audio median 510 ms, p95 585 ms; `stt_final` 275 to 362 ms. With Deepgram on standby the numbers are the same.
+> - **Failover (Step 2):** a wrong key on Sarvam STT only (a wrong shared key also kills Sarvam TTS, so it proves nothing). The switcher logs `stt failover: now using DeepgramSTTService#0` and turns continue. Two bugs found and fixed: (1) the processor dropped every `TranscriptionFrame` with `finalized=False`, which is how Deepgram sends its segments in Pipecat 1.17 (finals carry text; `finalized` only marks the end of the utterance; interim guesses are `InterimTranscriptionFrame`), so every turn came back empty; interim guesses now become live captions and `TranscriptionFinalizedFrame` closes the turn; (2) Deepgram `language="multi"` heard Hindi as Telugu in 5 of 6 turns; pinned to `hi` / `en-IN`, the transcript matches Sarvam's. On Deepgram `stt_final` is 466 to 493 ms and first audio median 670 ms.
+> - **REST (Step 3):** works; `stt_final` 600 to 940 ms, first audio median 2060 ms, p95 5220 ms (the 300-character re-teach takes 4.7 s). The re-teach first timed out at Pipecat's 3 s default; REST TTS now waits 10 s. REST stays the last-resort path only.
+> - **TTS language bug (fixed):** Pipecat's Sarvam TTS defaults to English; the factory now always passes the talk language. Task 4's numbers were taken before this fix.
+> - **Voices (Step 3b):** placeholders `ritu_hi_edtech` / `ritu_en_edtech` (one female persona, Sarvam's education style) until Shubhra picks (D14); `SARVAM_TTS_VOICE` overrides both.
+> - **Step 4:** `tests/live/test_live_voice.py` (realtime, REST, failover; 3 pass in about 2 min). `live` is opt-in (`uv run pytest -m live`) so a plain run never spends API credit.
+> - **Not done:** Step 3c (pre-rendered fixed lines) needs Aryaman's go-ahead (over 20 minutes); Step 3d (does the `prompt` bias recognition toward section terms) needs a clip that says the section's science terms.
 
 ### Task 6: G1 in Docker, tag `safety-net`
 

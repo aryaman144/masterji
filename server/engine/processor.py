@@ -14,7 +14,9 @@ from pipecat.frames.frames import (
     ErrorFrame,
     Frame,
     InputTransportMessageFrame,
+    InterimTranscriptionFrame,
     OutputTransportMessageUrgentFrame,
+    TranscriptionFinalizedFrame,
     TranscriptionFrame,
     TTSSpeakFrame,
 )
@@ -261,14 +263,19 @@ class EngineProcessor(FrameProcessor):
         if turn is not None:
             await self._on_student_turn(turn)
 
+    async def _on_interim(self, frame: InterimTranscriptionFrame) -> None:
+        """A guess the STT may still change: live caption only, never part of the turn."""
+        if self._asm.is_open and frame.text.strip():
+            live = f"{self._asm.text()} {frame.text}".strip()
+            await self._send(
+                Caption(role="student", text=live, final=False, turn_id=self._asm.turn_id)
+            )
+
     async def _on_transcript(self, frame: TranscriptionFrame) -> None:
+        """Every TranscriptionFrame is final text for its segment (Pipecat 1.17); `finalized`
+        only marks the end of the utterance. Deepgram sends its segments with finalized=False
+        and confirms with a TranscriptionFinalizedFrame, so the flag is never a filter here."""
         if not frame.text.strip():
-            return
-        if not frame.finalized:
-            if self._asm.is_open:  # interim hypothesis: live caption only
-                await self._send(
-                    Caption(role="student", text=frame.text, final=False, turn_id=self._asm.turn_id)
-                )
             return
         if not self._asm.add(frame.text):
             if not self._asm.is_open:
@@ -368,7 +375,18 @@ class EngineProcessor(FrameProcessor):
             return
         if isinstance(frame, TranscriptionFrame):
             await self._on_transcript(frame)
+            if frame.finalized and self._closing_turn_id:
+                self._arm_flush(STT_SETTLE_SECS)
             return  # never let a transcript reach TTS
+        if isinstance(frame, InterimTranscriptionFrame):
+            await self._on_interim(frame)
+            return
+        if isinstance(frame, TranscriptionFinalizedFrame):
+            # The STT confirmed the utterance is over (text already sent): close after the
+            # settle window, not the 1.2 s flush.
+            if self._closing_turn_id:
+                self._arm_flush(STT_SETTLE_SECS)
+            return
         if isinstance(frame, NudgeFrame):
             # Spoken inside the open student turn: no new generation, the floor stays.
             # On an opener the first nudge is the section's starter cue (D51).

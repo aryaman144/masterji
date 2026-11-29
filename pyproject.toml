@@ -25,6 +25,7 @@ testpaths = ["tests", "server"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 timeout = 30
+addopts = "-m 'not live'"  # live tests spend API credit: opt in with -m live
 markers = [
     "gate: keyless smoke tests that scripts/gate.sh runs inside the container",
     "live: needs real keys; laptop only, never CI",

@@ -2,6 +2,7 @@
 The engine never knows which one it is talking to."""
 
 import aiohttp
+from loguru import logger
 from pipecat.pipeline.service_switcher import ServiceSwitcher, ServiceSwitcherStrategyFailover
 from pipecat.processors.frame_processor import FrameProcessor
 from pipecat.services.deepgram.stt import DeepgramSTTService
@@ -15,6 +16,10 @@ from fakes.tts import FakeTTS
 from server.voice.sample_script import SAMPLE_SCRIPT
 
 LANG = {"hi": Language.HI_IN, "en": Language.EN_IN}
+DEEPGRAM_LANG = {"hi": "hi", "en": "en-IN"}
+REST_TTS_TIMEOUT_SECS = 10.0
+# D14 placeholder until Shubhra picks: one female persona, Sarvam's education style, both languages.
+DEFAULT_VOICE = {"hi": "ritu_hi_edtech", "en": "ritu_en_edtech"}
 
 
 def make_stt(settings: Settings, language: str, keyterms: list[str]) -> FrameProcessor:
@@ -43,11 +48,18 @@ def make_stt(settings: Settings, language: str, keyterms: list[str]) -> FramePro
     deepgram = DeepgramSTTService(
         api_key=settings.deepgram_api_key,
         sample_rate=16000,
-        settings=DeepgramSTTService.Settings(model="nova-3", language="multi"),
+        # "multi" heard Hindi as Telugu in the 30 Nov live test: pin the talk language.
+        settings=DeepgramSTTService.Settings(model="nova-3", language=DEEPGRAM_LANG[language]),
     )
-    return ServiceSwitcher(
+    switcher = ServiceSwitcher(
         services=[sarvam, deepgram], strategy_type=ServiceSwitcherStrategyFailover
     )
+
+    @switcher.strategy.event_handler("on_service_switched")
+    async def _switched(strategy, service):
+        logger.warning(f"stt failover: now using {service.name}")
+
+    return switcher
 
 
 def make_tts(
@@ -56,9 +68,12 @@ def make_tts(
     """`http` is required for the REST path; the caller owns and closes it."""
     if settings.mode == "sample":
         return FakeTTS()
-    tts_args = {"model": "bulbul:v4-flash"}
-    if settings.sarvam_tts_voice:  # empty = the service's default voice (D14 picks real ones)
-        tts_args["voice"] = settings.sarvam_tts_voice
+    # Pipecat's Sarvam TTS defaults to English: always pass the talk language.
+    tts_args = {
+        "model": "bulbul:v4-flash",
+        "language": LANG[language],
+        "voice": settings.sarvam_tts_voice or DEFAULT_VOICE[language],
+    }
     if settings.voice_transport == "rest":
         if http is None:
             raise ValueError("REST TTS needs an aiohttp.ClientSession")
@@ -66,6 +81,9 @@ def make_tts(
             api_key=settings.sarvam_api_key,
             aiohttp_session=http,
             sample_rate=24000,
+            # One HTTP call per line: a 300-character re-teach took > 3 s (Pipecat's default
+            # wait before it gives up on a line) in the 30 Nov live test.
+            stop_frame_timeout_s=REST_TTS_TIMEOUT_SECS,
             settings=SarvamHttpTTSService.Settings(**tts_args),
         )
     return SarvamTTSService(
