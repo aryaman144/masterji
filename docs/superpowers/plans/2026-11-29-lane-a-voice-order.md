@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12, FastAPI, `pipecat-ai[sarvam,deepgram,websocket,silero]==1.17.0`, pydantic-settings, pytest (+ pytest-asyncio, pytest-timeout), uv, ruff. Browser: AudioWorklet + WebSocket + React hook in `web/src/voice/`.
 
-**Decisions:** all 23 open questions were settled on 29 Nov 2026 with the recommended option (table at the end). D24 and D25 (turn/session state, `session_ready`) were added later that day, then D26 to D28 (idea states, judge follow-ups, transcript repair). Tasks written before D26 to D28 carry a **Decision delta** box; where a box and the code under it disagree, the box wins. Biggest change: Aryaman now builds the bake-off, LLM client and judge while Rushil is away (D3).
+**Decisions:** all 23 open questions were settled on 29 Nov 2026 with the recommended option (table at the end). D24 and D25 (turn/session state, `session_ready`) were added later that day, then D26 to D28 (idea states, judge follow-ups, transcript repair). D29 to D43 (topic-by-topic viva, whole chapter per session, question source, prompt shape, report, transcript, streaming, re-teach source, live evaluator, SQLite, the demo pack, NCERT Hindi terms) were added on the night of 29 Nov, with Task 3c; D44 and D45 (late 29 Nov) make the section the unit of the viva and treat each section exactly as an idea was treated (same states, binary judge, follow-up targets, chips, gaps, report). Open items are listed at the end. Tasks written before D26 to D28 carry a **Decision delta** box; where a box and the code under it disagree, the box wins. Biggest change: Aryaman now builds the bake-off, LLM client and judge while Rushil is away (D3).
 
 **How the code in this plan was checked (29 Nov 2026):** every Python block below was run in a scratch copy of the repo against Pipecat 1.17.0: 35 tests pass, ruff clean, and the headless client completed a sample viva over a real uvicorn server. Not yet run: the live Sarvam/Deepgram calls (need keys), Docker, the browser code (Task 10; type-check pending), and the snippets added after the decisions (session record, `llm` contract), which are marked "not run".
 
@@ -21,6 +21,7 @@
 - At most one judge call per answer turn; control words never reach the judge (Q10).
 - Tables prefixed `engine_` / `voice_`; each package owns its settings.
 - Commits `[aryaman] <summary>`; no em dashes in shipped text; one owner per folder.
+- **Keys (D52):** a task that needs keys starts by asking Aryaman for them, at that step and not before. He puts them in his local `.env` himself (git-ignored) and says when they are in; keys are never pasted into chat, logged, or committed. A task waiting on keys does not block keyless tasks.
 
 ## Verified Pipecat 1.17.0 facts this plan relies on
 
@@ -64,6 +65,8 @@
 | `server/engine/repair.py` | empty / audio-lost / can't-hear repairs (zero follow-ups) | 3b |
 | `server/voice/state.py` (rewrite) | `SessionState`: floor transitions, generations, playback latch | 3b |
 | `server/engine/store.py` (extend) | `engine_turns`, `engine_session_state` for resume | 3b |
+| `server/engine/types_provisional.py` (extend) | `Section` (order, number, text, opener, starter cue, fallback questions) until Lane B's rows land | 3c |
+| `server/engine/machine.py` (rework) | per-section loop: opener, answer, up to 2 follow-ups, move on | 3c |
 | `scripts/ws_client.py` | headless client + latency | 4 |
 | `contracts/session_record/session_record.py` | what the report reads from a finished viva (D6) | 2 |
 | `contracts/verdict/verdict.py` | judge status, idea states, `Verdict`, `FollowUp`, `JudgeResult` (D26, D27) | 1 |
@@ -81,6 +84,7 @@
 | 2 | Engine core (pure Python) | 1 | 1 |
 | 3 | Voice backbone on fakes | 1, 2 | 1 |
 | 3b | Turn and session state: tap-bounded turns, playback latch, repairs, resume | 3 | 1 |
+| 3c | Section-by-section viva, whole chapter in one session (D29 to D32, D36, D44, D45) | 3b | 1 (keyless) |
 | 4 | Headless client + **live Sarvam smoke test** | 3b, keys | 1 (first morning) |
 | 5 | Live STT/TTS, Deepgram failover, REST flag | 3, 4 | 2 |
 | 6 | G1 gate in Docker, tag `safety-net` | 3, Docker files | 1 |
@@ -90,6 +94,8 @@
 | 10 | Browser audio + `useViva()` | 1, Shubhra's Vite setup | 1 to 2 |
 | 11 | Hardening (resume, errors, limits) | G2 numbers | 3 to 4 |
 | 12 | Targeted transcript confirm (D28, Stage 3 target) | 3b, 8, G3 headroom, Shubhra's review chip | 3 |
+
+**Build order from 29 Nov 22:30:** 6 → 4 (live part) → 5 → 3c → 8 → 9 → 10 → 11 → 12. Docker first because the keyless `docker compose up` is a pass/fail submission rule (R2 FAQ, 29 Nov). Live voice next because the 29 Nov 6 pm REST cut-off passed with live voice untested, so Task 4 decides realtime vs REST. Task 3c before 8 because the judge prompt's topic and state blocks (D34) are built on the topic loop. If behind at 30 Nov noon: AI-written openers fall back to the pack's (D33 keeps working), and Task 12 is dropped.
 
 Task 4 sits right after the backbone so the 6 pm REST decision is informed on the first morning. Task 7 runs before the bake-off so our measured share of the 3.5 s becomes a hard limit in the bake-off ranking.
 
@@ -2171,7 +2177,51 @@ IdeaStatus.turn_id: str = ""                 # turn whose quote earned the state
 - [ ] **Step 5:** Headless check: `uv run python scripts/ws_client.py --fast` still completes the sample viva. Task 4's client needs no change: it waits for `your_turn` and `audio_end`, and `your_turn` now arrives at `student_ready`.
 - [ ] **Step 6:** Commit `[aryaman] turn and session state: tap-bounded turns, playback latch, repairs, resume`.
 
+### Task 3c: Section-by-section viva, the whole chapter in one session (D29 to D32, D34, D36, D44, D45)
+
+**Why:** a student can't explain a whole chapter cold. The viva walks every NCERT section of the chapter in book order, one at a time, in a single session.
+
+**The key simplification (D45):** a section is treated exactly as an idea is treated today. The engine's idea machinery (D26 states, binary judge, D27 follow-ups and their validation, chips, gaps, the record) keeps working with one unit per section; what changes is that the units are walked in book order, each with its own opener and up to 2 follow-ups.
+
+**Feasibility and effort (rechecked after D44/D45):** feasible with what exists; no new service, container or table. About 3 to 4 h with tests: provisional `Section` type and demo pack 0.5 h; machine section loop 1.5 to 2 h (most of the 15 machine tests change); processor and `session_ready` wiring 0.5 to 1 h; Devanagari fixed lines, sample script and gate 0.5 to 1 h. Risk: Lane B's sections are not in `viva_pack` yet, so this runs on the provisional type and switches imports in Task 9.
+
+**What a whole-chapter session means:** each section takes roughly 1.5 to 2.5 minutes (opener, answer, up to 2 follow-ups), so a session is several times the 10 minutes A3 describes. A dropped connection or a closed tab reconnects with its `session_id` and resumes at the current section (D18). A new session for the chapter starts at section 1.
+
+**Files:**
+- Modify: `server/engine/types_provisional.py`, `server/engine/tests/fixtures/sample_pack.json`, `server/engine/machine.py`, `server/engine/lines.py`, `server/engine/processor.py`, `server/voice/sample_script.py`, `contracts/ws_events/ws_events.py` (additive), `contracts/session_record/session_record.py` (additive)
+- Test: `server/engine/tests/test_sections.py`, updates to `test_machine.py`, `test_persistence.py`, `tests/gate/test_gate_voice.py`
+
+**Interfaces:**
+- Produces:
+  - Demo pack (D41, D43, D45), names aligned with Lane B's draft where they exist: `Section(id: str, order: int, number: str, title: str, text: str, opener: str, starter_cue: str, followups: tuple[str, ...], reteach: str, check_question: str, terms: tuple[str, ...] = ())` replaces the provisional `Idea`; `VivaPack(chapter_id, title, sections: tuple[Section, ...])` sorted by `order`; `keyterms` stays and is empty until per-section terms are added (S4, later). `reteach` and `check_question` are the fallbacks for the AI-written ones (D38) and what keyless mode uses.
+  - `VivaMachine` loads all sections at session start and tracks `section_index`; `snapshot()` / `restore()` carry it (D18).
+  - Wire names stay as they are (`idea_id`, `IdeaStatus`, `IdeaLabel`) and carry section ids until after the submission (D49), so Shubhra's and Lane B's code needs no rename. `engine_gaps` keeps its `idea_id` column, holding section ids.
+  - Chips (D46): the screen shows the current section's number and title plus one dot per section coloured by its state; `session_ready` and `idea_status` already carry everything it needs. `session_ready.ideas` lists every section with its number and title; `State.section_index` ("Section 3 of 11"); `SessionRecord.transcript` (D36).
+
+**Rules:**
+1. **Section = one NCERT section or subsection = one database row (D29), treated as an idea (D45).** `order` follows the book's numbering (5.1, 5.2.1 ...). Lane B owns the rows; the engine only reads them.
+2. **Order is strictly by `order` (D30).** No gap-first ordering in R2.
+3. **Per section:** opener (AI-written from the section text in the style of the pack's fallback questions, pack fallback, D33) → the student answers (cap `explain_max_secs`) → one judge call (D39) returning a binary verdict for this section and an optional follow-up → **move on when the judge says the section is shown or when its 2 follow-ups are used (D31, D45)**, else the follow-up. "Skip" ends the section.
+4. **Rewording guard (D45, D55):** every judge call carries the current section's questions and answers plus a one-line list of every question asked in earlier sections, and the prompt forbids asking again for something already asked; code keeps the D27 check (length, duplicate against every asked question, at most 2 per section). Tune the duplicate threshold in Task 8 on real questions; 0.84 word overlap only catches near-identical wording.
+5. **States are today's (D26) per section:** `not_assessed` → `not_shown_yet` → `shown_after_prompt` (shown during one of its follow-ups) → `shown_unaided` (shown answering its opener).
+6. **Starter cue (D51):** when the first answer to an opener is empty, a "pata nahi", or a nudge fires, Masterji says the section's `starter_cue` once. It costs 0 follow-ups; showing it afterwards counts as `shown_after_prompt`.
+7. **Every section of the chapter in one session (D32).** No progress marker.
+8. **Cap (D58):** at the 60-minute live cap, finish the current section, mark sections not reached `not_assessed` (not gaps), then the normal ending.
+9. **Session end and gaps (D48):** after the last section, save every not-shown section as a gap; re-teach the first not-shown section in book order, ask its check question, mark that gap fixed or not; write the record. With no not-shown section, close without a re-teach.
+10. **Hindi in Devanagari with NCERT Hindi terms (D34, D42):** with `talk_language="hi"`, every examiner line is written in Devanagari and uses NCERT Hindi terms. Today's Hindi fixed lines are Roman Hinglish and are rewritten here.
+11. **Transcript (D36):** every turn is saved as it happens; on finish the record also carries the ordered transcript for the report.
+
+- [ ] **Step 1: Failing tests** in `test_sections.py`: `test_sections_in_book_order`; `test_all_sections_loaded_at_session_start`; `test_move_on_when_section_shown`; `test_move_on_after_two_followups`; `test_followup_rejected_when_duplicate_of_any_asked`; `test_fallback_followup_from_section`; `test_skip_ends_section`; `test_states_unaided_vs_after_prompt`; `test_starter_cue_costs_no_followup`; `test_resume_mid_chapter_keeps_section_index`; `test_new_session_starts_at_section_one`; `test_session_ready_lists_sections`; `test_every_not_shown_section_saved_as_gap`; `test_reteach_first_not_shown_in_book_order`; `test_no_reteach_when_all_shown`; `test_hindi_lines_are_devanagari`.
+- [ ] **Step 2:** `uv run pytest server/engine/tests/test_sections.py -q` → FAIL (no `Section`).
+- [ ] **Step 3:** `fakes/grader.py` (D57): recorded `JudgeResult`s per sample turn (one with a follow-up, one with a `missing` note), `judge_delay_ms` kept for Task 7; retire `KeywordJudge`. Provisional `Section`; a demo pack with 3 sections of Life Processes (nutrition, respiration, transport), each with its text, opener, starter cue, 2 to 3 fallback follow-ups, fallback re-teach and check question; Hindi fixed lines rewritten in Devanagari.
+- [ ] **Step 4:** Machine section loop; snapshot and restore carry `section_index`.
+- [ ] **Step 5:** Processor: `session_ready` lists the sections, `section_index` in the state event; the record gets the transcript. Open the database in WAL mode with `synchronous=NORMAL` (D40).
+- [ ] **Step 6:** Sample script and gate follow the section loop; the gate checks every section is visited in order.
+- [ ] **Step 7:** `uv run ruff check . && uv run ruff format --check . && uv run pytest -q` → all pass. Contract changes are additive; tag the PR `contract` (Shubhra approves `ws_events`). Commit `[aryaman] section-by-section viva over the whole chapter (D29 to D32, D44, D45)`.
+
 ### Task 4: Headless client and live Sarvam smoke test (about 30 min, uses your keys)
+
+> **Ask Aryaman first (D52):** `SARVAM_API_KEY` in `.env`, and a 5 s Hinglish recording at `tests/fixtures/hinglish_16k.wav` (16 kHz mono WAV).
 
 **Files:**
 - Create: `scripts/ws_client.py`
@@ -2279,6 +2329,8 @@ if __name__ == "__main__":
 
 ### Task 5: Live STT/TTS, Deepgram failover, REST flag
 
+> **Ask Aryaman first (D52):** `DEEPGRAM_API_KEY` in `.env` (Step 2); the Hindi and English voice names from Shubhra for `SARVAM_TTS_VOICE` (Step 3b, D14).
+
 `server/voice/services.py` from Task 3 already builds these; this task proves them live.
 
 - [ ] **Step 1:** Live run with Sarvam only (Task 4 command, 10 turns); measure Bulbul first audio over 18 samples (`first_audio` timings).
@@ -2286,6 +2338,7 @@ if __name__ == "__main__":
 - [ ] **Step 3:** `VOICE_TRANSPORT=rest`; run 10 turns. Expected: same captions; note latency difference.
 - [ ] **Step 3b:** Set `SARVAM_TTS_VOICE` to the Hindi and English voices Shubhra picks from Sarvam's catalogue (D14).
 - [ ] **Step 3c:** Fixed lines from `server/engine/lines.py` are pre-rendered offline to 24 kHz mono WAV (D21) and played instead of live TTS; renderer per Q9.
+- [ ] **Step 3d (STT hints, checked in Pipecat 1.17.0 source):** realtime `SarvamRealtimeSTTService` takes `keyterms` only when its WebSocket connects (a constructor argument, at most 50 terms of 64 characters; not a runtime setting: `config.update` accepts only language, stream type, mode, prompt and VAD tuning), so hints can't be swapped per section without reconnecting. The REST service sends `keyterms` with every request. Deepgram's `keyterm` is a setting, applied by reconnecting. Plan: one chapter-wide hint list at connect, when per-section terms are added (S4, later). Test here whether the runtime-updatable `prompt` biases recognition toward the current section's terms (Sarvam documents it only as a decoding prompt; unverified).
 - [ ] **Step 4:** Add `pytest.mark.live` tests that wrap Steps 1 to 3 with the client (skip when keys are absent).
 - [ ] **Step 5:** Commit `[aryaman] live Sarvam, Deepgram failover, REST path`.
 
@@ -2297,11 +2350,15 @@ if __name__ == "__main__":
 
 ### Task 7: Judge-budget sweep
 
+> **Ask Aryaman first (D52):** confirm `SARVAM_API_KEY` is still in `.env` (live STT and TTS run for every delay step, about 50 turns of speech credit).
+
 - [ ] **Step 1:** Live keys on; for `JUDGE_DELAY_MS` in 500, 1000, 1500, 2000, 2500: restart the server, run `uv run python scripts/ws_client.py --wav tests/fixtures/hinglish_16k.wav --turns 10`, record median and P95.
 - [ ] **Step 2:** Judge budget = largest delay where median ≤ 3.5 s and P95 ≤ 5.0 s, minus the browser jitter buffer (240 ms). Post it as the bake-off's hard limit on judge time. Add a row to the decision log.
 - [ ] **Step 3 (D27):** the budget covers the whole judge call **including** the optional follow-up question (about 20 to 30 extra output tokens). Task 8 times candidates with the follow-up fields in the output, not verdicts alone.
 
 ### Task 8: Bake-off, `llm` contract, LLM client and judge (moved to Aryaman, D3)
+
+> **Ask Aryaman first (D52):** the bake-off keys in the bible's `bakeoff/.env` (`OPENROUTER_API_KEY`, `GROQ_API_KEY`, `SARVAM_API_KEY`, and a Google AI Studio key for Gemma 4 and Gemini Flash-Lite, whose variable name Step 1 adds to the harness), his go for the ~30-minute run (20-minute rule), and after the run the winner's key as `LLM_API_KEY` in the app's `.env`.
 
 **Files:**
 - Create: `contracts/llm/llm.py`, `contracts/verdict/verdict.py`, `server/llm/client.py`, `server/llm/judge.py`, `server/llm/quote.py`, `server/llm/prompts/judge.md`, `fakes/grader.py`, `server/llm/tests/test_quote.py`, `server/llm/tests/test_judge.py`
@@ -2339,16 +2396,28 @@ class LLM(Protocol):
 > - `contracts/verdict/verdict.py` is already created in Task 1 Step 5b (binary `JudgeStatus`, `FollowUp`, `JudgeResult`). Task 8 creates only `contracts/llm/llm.py`, with `async def judge(self, turn_text: str, turn_id: str, pack: "VivaPack") -> JudgeResult`.
 > - **Prompt:** keep the bible bake-off's judge prompt and output shape (`{"ideas":[{"idea_id","status","quote","confidence"}],"follow_up_target","follow_up_question"}`) so its measured numbers apply. The client maps `shown_unaided` → `shown`, and `follow_up_target` + `follow_up_question` → `FollowUp` (or `None` when the target is null or the question is empty).
 > - **Quote verifier (Step 3):** a `shown` verdict whose quote is not in this turn's transcript is downgraded to `not_shown` (not `missing`), with `quote=""`.
-> - **Bake-off ranking (Step 2):** lowest false credit among models with ≥ 95% valid JSON; then follow-up target accuracy (the harness's `fu_best` / `fu_acc`); then time to first token; drop any model over the Task 7 budget measured with follow-up fields included.
+> - **Bake-off ranking (Step 2):** lowest false credit among models with ≥ 95% valid JSON; then time to first token; follow-up target accuracy (`fu_best` / `fu_acc`) only breaks ties, since under D45 the target is always the current section; drop any model over the Task 7 budget measured with follow-up fields included.
+> - **Winner check per section (D53, Step 2b):** after the ranking, relabel 8 items per section and run the winner on them with the real three-block prompt (D34, D41, D55). Default items: j01 to j08 (Life Processes, the demo and showcase chapter; 6 of the 7 kinds, all but off-topic), section text fetched locally (books stay out of the public repo), one expected verdict each by the D54 rule, and "follow-up needed" instead of a target. The same run times the judge with the real prompt against the Task 7 budget, because the harness prompt is shorter. Pass bar and the runner-up rule: open item S12.
 > - **Judge tests (Step 5):** `test_maps_bakeoff_shape_to_judge_result`, `test_null_target_gives_no_follow_up`, `test_bad_quote_downgrades_to_not_shown`, `test_one_llm_call_per_turn`.
 > - **FakeGrader (Step 6):** returns recorded `JudgeResult`s, including one with a follow-up, so sample mode exercises the D27 path.
+
+> **Decision delta (D33, D34, D37, D38, D39; Q12 deferred). The box wins over the steps.** D44/D45 replace the "Identifying ideas" bullet: there are no ideas; each section is graded as an idea was (binary), and questions are generated from the section text.
+> - **Calls per section:** one opener call, off the critical path: section 1's opener is generated during the greeting and warm-up, section k+1's when section k opens. It is validated (at most 200 characters, not a duplicate of an asked question) and replaced by the pack's `opener` when it is invalid or not ready when needed (D33). One judge call per answer turn, on the critical path, returns one binary verdict for the current section, its quote, and the optional follow-up (D27, D45). Moving to the next section therefore costs only the judge call.
+> - **Live evaluator (D39):** option A. The judge call blocks the reply; code decides follow-up or next topic from its verdicts, and the verified verdicts feed the code-built report (D35). No second evaluator call.
+> - **Prompt = three blocks (D34), in this order so provider prefix caching covers the first two:** a fixed behaviour block, a topic block swapped per topic, and a small state block rebuilt every turn. Behaviour block (decided): Masterji is a strict but kind teacher; replies in the student's talk language, Hindi always in Devanagari; one question at a time, at most 200 characters; never gives the answer away inside a question, never praises a wrong answer, never uses the student's name, stays inside the chapter; JSON only, in the judge schema. Topic block (decided, D41, D44): chapter title, section number and title, the section's checked text, and the pack's fallback opener, starter cue and follow-ups as the style reference. State block (D45, D55): the current section's questions and answers, every section's state, a one-line list of the questions asked in earlier sections (earlier answers are dropped), follow-ups used on the current section, and this call's instruction. The re-teach and check question at the end rebuild the gap section's topic block and its own questions and answers from the store (`engine_turns`). Write `server/llm/prompts/` to that split. **Size (D55):** with earlier sections trimmed, each call stays about the same size all chapter, apart from the short list of earlier questions; Task 7 still times the judge late in a long session to confirm it.
+> - **Shown rule (D54, tunable):** the prompt says a section is shown when the student explains its main points in their own words with no wrong concept; one missing main point means not shown, and the follow-up asks for it.
+> - **Report note (D47):** a `not_shown` verdict carries `missing`, at most 120 characters, saying in plain words what the section still needs; the code-built report (D35) shows state, checked quote and this note per section.
+> - **Judge items (S6, open):** the bible bake-off's 24 judge items are graded per idea; see the open items for the options.
+> - **Streaming (D37):** AI text longer than one sentence (the re-teach) goes to TTS in chunks: first chunk at 24 characters, at most 550 ms of waiting. A follow-up question (at most 200 characters) is validated whole before it is spoken, because the duplicate check needs the full text.
+> - **Re-teach (D38)** is written only from the topic block's checked content.
+> - **Quote check:** build the strict check as written above. Q12 is reopened once this task's bake-off gives false-credit and false-reject numbers.
 
 - [ ] **Step 1:** Port the bible harness; add candidates Gemma 4 26B-A4B, Gemma 4 31B, Gemini Flash-Lite, a Groq model, Sarvam-105B; add Deepgram Nova-3 (`multi` and `hi`) to the 20 STT clips (D12).
 - [ ] **Step 2:** Run the bake-off (about 30 min, log it as a 20-minute-rule run). Rank: lowest false credit among models with ≥ 95% valid JSON, then time to first token, and drop any model whose judge time exceeds the Task 7 budget. Check the free quota covers about 7k pack builds. Record the winner in the decision log.
 - [ ] **Step 3: Quote verifier test first.** `server/llm/tests/test_quote.py`: a quote that appears in the turn (Devanagari or Latin, case and spacing ignored) passes; a quote not in the turn is rejected and its verdict downgraded to `missing`.
 - [ ] **Step 4:** `server/llm/client.py`: one client for the winning provider; `complete_json` validates against the schema and retries once with the validation error appended; no student names in prompts (Q11).
 - [ ] **Step 5:** `server/llm/judge.py`: builds the prompt from the turn and the pack's ideas, calls `complete_json` once, runs the quote verifier, returns `list[Verdict]`. Test with a recorded model response (no network).
-- [ ] **Step 6:** `fakes/grader.py`: returns recorded verdicts per turn for the sample session; replaces `KeywordJudge` in sample mode.
+- [ ] **Step 6:** ~~`fakes/grader.py`~~ moved to Task 3c (D57); here, only add the live judge's recorded responses for its tests.
 - [ ] **Step 7:** Commit `[aryaman] bake-off winner, llm contract, judge`.
 
 ### Task 9: Pack loader and the live judge swap
@@ -2669,7 +2738,7 @@ export function useViva(params: SessionParams): Viva {
 Items from the overall plan, each to get its own steps once G2 is measured:
 - Resume after a network drop (D18): persist `VivaMachine` state per `session_id` after each completed turn; the browser reconnects with `session_id` in the query string and the engine resumes at the last completed turn, so a turn is never counted twice.
 - Service timeouts offer retry or save.
-- Per-IP rate limit and 5-minute session cap in live mode.
+- Per-IP rate limit and a session cap in live mode (D51): sessions cap at 60 minutes, and live sessions are limited per IP per day so one visitor can't spend the speech credit.
 - G3 check restated (D7): tap to interrupt brings back `listening` in ≤ 1.5 s. Control words ("ruko") count only inside a student turn; there is no open mic while the examiner speaks.
 - Recovery after 60 s idle (Sarvam closes idle sockets with 1008).
 
@@ -2743,5 +2812,37 @@ Ordered by how soon they block work. Status: done = already in this plan's code;
 | D26 | Idea status words (Q1) | Option A: the judge says `shown` / `not_shown` (what the bake-off measured); the engine derives `not_assessed`, `not_shown_yet`, `shown_after_prompt`, `shown_unaided` from the phase and the follow-up target; a misconception note can be added later as an optional field | B: judge returns covered / partial / missing / misconception (untested, more false credit). C: A plus a misconception note now | Task 1 Step 5b, Task 2, session record, Task 8 |
 | D27 | Where follow-up questions come from (Q2) | Option B: the judge returns an optional follow-up target and question in the same call; the engine validates it and falls back to the pack's written follow-up | A: pack only (not adaptive). C: a second LLM call (doubles LLM time, breaks one call per turn) | Task 1 Step 5b, Task 2, Task 7, Task 8 |
 | D28 | Fixing a misheard phrase (Q3) | Option B now: Task 3b repairs (empty turn, lost audio, can't hear), zero follow-ups. Option D as the Stage 3 target: a targeted confirm only for near misses of pack terms (Task 12, go/no-go on G3 headroom) | A: no repair. C: confirm every turn (extra tap and 2 to 5 s per turn) | Task 3b, Task 12 |
+| D29 | What a topic is (PRD Q1) | One NCERT section or subsection, stored as one database row (Lane B) | A single idea per topic | Task 3c, Lane B |
+| D30 | Topic order (PRD Q2) | Strictly chronological by section number | Saved gap first, then chronological (roadmap) | Task 3c |
+| D31 | Follow-ups (PRD Q3) | Up to 2 per topic | 1 per topic; 2 per session | Task 3c |
+| D32 | Topics per session (PRD Q4) | Every topic of the chapter in one session, all loaded into the agent state at session start; no progress marker (changed from 5 per session plus a marker, 29 Nov) | 5 per session with a saved marker | Task 3c |
+| D33 | Who writes the questions (PRD Q5) | Option C: the AI writes openers and follow-ups; the pack's written question is the fallback | AI only; pack only with AI rephrasing | Tasks 3c, 8 |
+| D34 | Prompt shape (PRD Q6) | Option B: behaviour block (fixed, cacheable), topic block (per topic), state block (per turn). Behaviour block: a strict but kind teacher; Hindi written in Devanagari. Topic block: D41. State block being settled | Two blocks (behaviour + topic) | Tasks 3c, 8 |
+| D35 | How the report is built (PRD Q9) | Option A: code assembles it from the verified live verdicts and quotes; one AI call only for wording (spoken summary, parent note) | One AI call over the whole transcript | Lane B report, D6 |
+| D36 | Transcript storage (PRD Q10) | Every turn saved as it happens plus a final session transcript in the record | Final transcript only | Tasks 3b, 3c |
+| D37 | Streaming AI speech (PRD Q11) | Yes: chunks to TTS, first at 24 characters, at most 550 ms wait | Wait for the full text | Task 8 |
+| D38 | Re-teach source (PRD Q13) | Only the topic's checked content in the database | Model knowledge | Task 8, Lane B |
+| D40 | Storage (PRD Q7) | SQLite (WAL, `synchronous=NORMAL`) plus in-process agent state on the Oracle VM; no Redis | Redis container with topics as keys | Tasks 3c, 6; Lane B hosting |
+| D41 | Demo pack and topic block | Each topic carries its section text, a fallback opener, starter cue and follow-ups (also the style reference). *The idea-identification part is superseded by D44* | Hand-written ideas per topic | Tasks 3c, 8 |
+| D42 | Science terms in Hindi | NCERT Hindi terms in Devanagari (प्रकाश संश्लेषण) | English term in Devanagari letters; both | Tasks 3c, 8 |
+| D44 | Unit of the viva | The section of the chapter, not an idea: no idea component; the prompt generates questions from the section text. The pre-rendered audio for pack lines (proposed late 29 Nov) is dropped; the pre-rendered fixed lines (D21) stay | Ideas as components (D26, D41) | Tasks 3c, 8 |
+| D45 | How a section is handled | Exactly as an idea was: D26 states, binary judge verdict per section, follow-up target is the section. Move on when the judge says shown or after 2 follow-ups. A guard stops simply reworded follow-ups (context per D55, which replaced "the whole session in every call"). No hidden checklist per section (S3 rejected). Per-section terms for STT hints can come later (S4). Vaguer grading and report accepted | Partial credit; a hidden checklist | Tasks 3c, 8 |
+| D53 | Judge items (S6) | Option C: rank models with the bake-off as it is, then check only the winner on 8 items relabelled per section (about 30 to 40 min) | Relabel all 24; run as is | Task 8 |
+| D54 | What counts as "shown" for a section (S10) | Shown when the student explains the section's main points in their own words with no wrong concept; one missing main point means not shown. A starting rule, to be tuned on real answers | Lenient: the gist is enough | Tasks 3c, 8 |
+| D55 | Judge context (S11) | The current section's full questions and answers, every section's state, and a one-line list of questions asked in earlier sections; earlier answers dropped. Code keeps every asked question for the duplicate check | The whole session in every call (D45 as first written) | Task 8 |
+| D56 | Winner check pass bar (S12) | No false credit, at least 7 of 8 verdicts matching, judge time with the real prompt within the Task 7 budget; else the runner-up on the same 8; if none passes, ship the best and log it | No bar | Task 8 |
+| D57 | Keyless judge (S13) | The FakeGrader (recorded verdicts per sample turn, including a follow-up and a `missing` note, with the `judge_delay_ms` knob) moves from Task 8 Step 6 into Task 3c; `KeywordJudge` is retired | Keep the keyword judge with demo terms | Tasks 3c, 7, 8 |
+| D58 | Hitting the 60-minute cap mid-chapter (S14) | Finish the current section, mark the sections not reached `not_assessed` (not gaps), then the normal ending | Cut immediately | Tasks 3c, 11 |
+| D46 | Chips on the viva screen (S5a) | The current section's number and title plus one dot per section coloured by its state | One chip per section; current section only | Shubhra's screens; Task 3c |
+| D47 | Report per section (S5b) | State, the student's checked quote, and for a not-shown section a one-line "revise this" note from the judge (`missing`, at most 120 characters) | State and quote only; add the re-teach text | Task 8; Lane B report |
+| D48 | Saved gaps and session end (S5c) | Every not-shown section is saved as a gap; the first not-shown section in book order is re-taught and checked at the end | Save only the re-taught one; student picks; re-teach all | Task 3c |
+| D49 | Wire names (S9) | Keep `idea_id` / `IdeaStatus` / `IdeaLabel` carrying section ids until after the submission | Rename to `section_*` now | Task 3c, contracts |
+| D50 | Splitting chapters into sections (PRD Q14) | Lane B (Rushil) owns it and follows the recommendation: NCERT sections from the book's numbered headings in code; the AI splits only books without numbered headings, once, behind "Preparing"; showcase chapters hand-checked | AI split for every chapter | Lane B |
+| D51 | Defaults | Starter cue on a stall (0 follow-ups, counts as after a prompt); live session cap 60 minutes plus a per-IP daily limit | No cue; 5-minute cap | Tasks 3c, 11 |
+| D52 | When keys are requested | At the step that needs them, written into each task; Aryaman puts them in `.env` himself | Collect every key up front | Tasks 4, 5, 7, 8 |
+| D43 | Building before Lane B's pack | Yes: provisional types and the demo pack, names aligned with Lane B's draft; Task 9 swaps imports | Wait for the final `viva_pack` | Tasks 3c, 9 |
+| D39 | Live evaluator (PRD Q8) | Option A: one blocking judge call per answer returns the verdicts and the optional follow-up; code decides follow-up or next topic; the next opener is prefetched | B: no live evaluator; C: a second evaluator in parallel | Tasks 3c, 7, 8 |
 
-No questions are open as of 29 Nov 2026.
+**Open as of 30 Nov, about 1 am:** only PRD Q12 (quote check), deferred until Task 8 is built. S12 to S14 were settled as D56 to D58.
+
+**Consequences accepted with D54 (no question):** "shown unaided" becomes rare, more sections use both follow-ups, so sessions run toward the long end (about 2.5 minutes a section) and leave more saved gaps.
