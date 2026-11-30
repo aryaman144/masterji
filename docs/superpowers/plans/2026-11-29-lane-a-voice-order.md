@@ -3080,7 +3080,7 @@ ssh masterji-vm "sqlite3 '$DB' '.backup /tmp/content-copy.sqlite'" && scp master
   - **Record in this plan:** CPU architecture, OS, Docker and Compose versions, RAM and disk, the DB path, size and journal mode, row counts, ready chapters by medium and class, item kinds, what is already listening, and the firewall type.
   - **Correct Task 9** wherever the real rows differ from its assumptions (item kinds, section numbering, the `medium` values).
 
-- [ ] **Step 1: VM setup on Oracle Linux 9 (writes; ask first).**
+- [x] **Step 1: VM setup on Oracle Linux 9 (writes; ask first).**
   - **Docker:** Docker CE from Docker's RHEL repo, which has aarch64 builds:
 
 ```bash
@@ -3103,7 +3103,7 @@ sudo firewall-cmd --list-services   # expect: dhcpv6-client http https ssh
   - **OCI Security List:** also open TCP 80 and 443 in the OCI console (VCN, then the subnet's Security List, an ingress rule from `0.0.0.0/0`). Aryaman or Rushil does this in the browser. To check from the laptop once Caddy runs: `curl -sI http://130.210.11.47`.
   - **SELinux stays `Enforcing`.** Bind mounts get the `:Z` label (Step 3) instead.
 
-- [ ] **Step 2: The content DB onto the data folder.** Ship it as one self-contained file in `DELETE` journal mode, so the app's read-only open (`mode=ro`) needs no `-wal` or `-shm` file:
+- [x] **Step 2: The content DB onto the data folder.** Ship it as one self-contained file in `DELETE` journal mode, so the app's read-only open (`mode=ro`) needs no `-wal` or `-shm` file:
 
 ```bash
 DB=/srv/masterji/data/content.sqlite
@@ -3116,7 +3116,7 @@ ls -l /opt/masterji/data/
   - **Expected:** `content.sqlite` and no `content.sqlite-wal`.
   - **Rebuilds:** when Rushil rebuilds, repeat this step. The app picks the new file up on its next open, and no restart is needed because the store opens a connection per read.
 
-- [ ] **Step 3: Deploy files.**
+- [x] **Step 3: Deploy files.**
   - **`deploy/Caddyfile`:**
 
 ```caddyfile
@@ -3181,7 +3181,7 @@ echo "deployed $(git rev-parse --short "$ref")"
   - **Client run.** Run `uv run python scripts/ws_client.py --url wss://$SITE_ADDRESS --chapter <ready chapter> --turns 6` from the laptop. Record first examiner audio median and p95 against the localhost numbers (about 1 s). The difference is the network hop plus the VM's distance to Sarvam and Groq, from Step 0's latency lines.
   - **Phone check.** Open `https://$SITE_ADDRESS` on a phone on mobile data once Task 10 is in. Do one viva with the real microphone, and note any browser that refuses the microphone.
 
-- [ ] **Step 7: Runbook, backups, fallback.** Write `deploy/README.md` covering:
+- [x] **Step 7: Runbook, backups, fallback.** Write `deploy/README.md` covering:
   - **Update:** `deploy/ship.sh`.
   - **Logs:** `ssh masterji-vm 'cd /opt/masterji/app && docker compose -f docker-compose.yml -f deploy/compose.vm.yml logs -f app'`.
   - **Content DB rebuild:** Step 2.
@@ -3266,7 +3266,7 @@ Ask before pushing. Rushil reviews `deploy/`.
   - `topicFromUnit(chapterId, unit) -> Topic`.
   - `web/src/data/api.ts`: `getFacets()`, `getCatalogue(q)`, `getChapter(id) -> Chapter | null`.
 
-- [ ] **Step 0: Merge Shubhra's branch, then prove the real web build ships.** This is outward-facing, so ask Shubhra and Aryaman first.
+- [x] **Step 0: Merge Shubhra's branch, then prove the real web build ships.** This is outward-facing, so ask Shubhra and Aryaman first.
   - **Merge.** Shubhra opens a PR `shubhra/web` → `main` and merges it once CI is green. (Or Aryaman merges with her OK: `git merge --no-ff origin/shubhra/web`; the dry run showed no conflicts.)
   - **Gate.** Then on `main`, run `GATE_PORT=3100 bash scripts/gate.sh`.
     - **Expected:** `GATE PASS`. This is the first time the Docker web stage runs `npm ci && npm run build` instead of `mkdir -p dist`.
@@ -3274,7 +3274,9 @@ Ask before pushing. Rushil reviews `deploy/`.
     - **Record:** the build time against the 600 s limit.
   - **CI job.** Add to `.github/workflows/ci.yml` a `web` job: `actions/setup-node@v4` with `node-version: 22` (same as the Dockerfile), `npm ci` and `npm run build` in `web/`, so a TypeScript error fails CI before the gate.
 
-- [ ] **Step 1: `web/src/voice/capture-worklet.js`** (Aryaman). It is loaded with `import captureUrl from "./capture-worklet.js?url"`, so it stays inside `web/src/voice/`:
+> **Changed 30 Nov:** the worklets live in `web/public/voice/` and load by URL (`/voice/capture-worklet.js`, `/voice/playback-worklet.js`). Vite 5.4 inlined `?url` imports of small files as `data:` URLs, which Safari refuses for `audioWorklet.addModule`, and `?no-inline` is not supported in 5.4.
+
+- [x] **Step 1: `web/src/voice/capture-worklet.js`** (Aryaman). It is loaded with `import captureUrl from "./capture-worklet.js?url"`, so it stays inside `web/src/voice/`:
 
 ```js
 // Mic -> 16 kHz s16le, posted in 20 ms chunks. Runs in an AudioContext created at 16 kHz,
@@ -3302,7 +3304,7 @@ class Capture extends AudioWorkletProcessor {
 registerProcessor("masterji-capture", Capture);
 ```
 
-- [ ] **Step 2: `web/src/voice/playback-worklet.js`** (Aryaman), loaded the same way:
+- [x] **Step 2: `web/src/voice/playback-worklet.js`** (Aryaman), loaded the same way:
 
 ```js
 // Examiner audio: 24 kHz s16le ring buffer with a jitter buffer. Owner: Aryaman.
@@ -3378,7 +3380,7 @@ class Playback extends AudioWorkletProcessor {
 registerProcessor("masterji-playback", Playback);
 ```
 
-- [ ] **Step 3: `web/src/voice/events.ts`** mirrors `contracts/ws_events`. Field names must stay identical. Step 7's check compares it with `ws_events.schema.json`.
+- [x] **Step 3: `web/src/voice/events.ts`** mirrors `contracts/ws_events`. Field names must stay identical. Step 7's check compares it with `ws_events.schema.json`.
 
 ```ts
 // Mirror of contracts/ws_events (server -> client). Owner: Aryaman. Keep in step with
@@ -3398,7 +3400,7 @@ export type ServerEvent =
 
   Also create `web/src/voice/vite-env.d.ts` containing `/// <reference types="vite/client" />`, so `?url` imports type-check.
 
-- [ ] **Step 4: `web/src/voice/liveViva.ts`**, the live client with `MockViva`'s exact shape:
+- [x] **Step 4: `web/src/voice/liveViva.ts`**, the live client with `MockViva`'s exact shape:
 
 ```ts
 // Live viva over the server's WebSocket, with the same public shape as MockViva so screens don't
@@ -3701,7 +3703,7 @@ export class LiveViva {
   - **Run** `cd web && npx tsc -b`. Expected: no errors.
   - **Note on interrupts:** the flush uses the newest `generation_id` seen plus one, not a client counter. The server's ids run ahead of anything the client could count, so a client counter would let a stale chunk from the cut line through. `server/voice/state.py` raises `generation_id` on every examiner utterance (checked 30 Nov), so the cut line's chunks are `<= lastGen` and get dropped, while the next line's chunks are higher and get played.
 
-- [ ] **Step 5: Swap the hook (Shubhra's file; one small diff she reviews).** In `web/src/viva/useViva.ts`:
+- [x] **Step 5: Swap the hook (Shubhra's file; one small diff she reviews).** In `web/src/viva/useViva.ts`:
 
 ```ts
 import { LiveViva, type LiveOptions } from "../voice/liveViva";
@@ -3727,7 +3729,7 @@ export function useViva(opts: EngineOptions | LiveOptions | null) {
   server: { port: 5173, host: "localhost", proxy: { "/api": { target: "http://localhost:3000", ws: true } } },
 ```
 
-- [ ] **Step 6: Chapters and onboarding from Rushil's API (D71).** Create `web/src/data/api.ts`:
+- [x] **Step 6: Chapters and onboarding from Rushil's API (D71).** Create `web/src/data/api.ts`:
 
 ```ts
 // Rushil's /api/data routes for onboarding and the picker. Owner: Shubhra (Aryaman drafted).
@@ -3785,7 +3787,7 @@ export async function getChapter(id: string): Promise<Chapter | null> {
   - **Cover** keeps working from `chapter.topics` (unit titles). With the demo fallback, Cover lists the mock's topics (5.3 to 5.5) while the server's demo pack walks 5.2.1, 5.3 and 5.4.2. During the viva the chips come from `session_ready`, so this only affects the cover. Task 9 removes it once the real chapter is in the content DB.
   - **Run** `cd web && npm run build`. Expected: passes.
 
-- [ ] **Step 7: Automated checks.**
+- [x] **Step 7: Automated checks.**
   - **`tests/gate/test_gate_web.py`** (gate marker, so it also runs in the image). It parses `contracts/ws_events/ws_events.schema.json` and `web/src/voice/events.ts`, then checks that every server event `type`, and every field name of each, appears in `events.ts`. This catches contract drift without a TS test runner, and is skipped when `web/src/voice/events.ts` doesn't exist.
   - **Keyless end-to-end in the image:** after `gate.sh` brings the stack up, `curl -s localhost:$GATE_PORT/` contains `data-app="masterji"` and `curl -s localhost:$GATE_PORT/api/data/facets` returns JSON. The WebSocket path is already covered by `test_gate_voice.py`.
   - **Run** `uv run pytest -q` and `bash scripts/gate.sh`. Expected: all pass and `GATE PASS`.
