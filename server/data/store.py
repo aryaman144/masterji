@@ -211,20 +211,30 @@ def list_catalogue(
     subject: str | None = None,
     path: str | Path | None = None,
 ) -> list[dict]:
-    """Chapters for the chapter picker, in book order, with their availability."""
-    where, args = ["source_board = ?"], [source_board(board, class_level, subject)]
-    for col, val in (("class", class_level), ("medium", medium), ("subject", subject)):
-        if val is not None:
-            where.append(f"{col} = ?")
-            args.append(val)
-    return _rows(
-        "SELECT chapter_id, book_code, book_title, chapter_no, chapter_title, class, medium, subject, "
-        "sections, availability, reason FROM data_chapters WHERE "
-        + " AND ".join(where)
-        + " ORDER BY class, subject, book_code, chapter_no",
-        tuple(args),
-        path,
-    )
+    """Chapters for the chapter picker, in book order, with their availability. A board with no
+    books of its own yet gets the NCERT rows, each marked fallback=True (Q7)."""
+
+    def query(source: str) -> list[dict]:
+        where, args = ["source_board = ?"], [source]
+        for col, val in (("class", class_level), ("medium", medium), ("subject", subject)):
+            if val is not None:
+                where.append(f"{col} = ?")
+                args.append(val)
+        return _rows(
+            "SELECT chapter_id, book_code, book_title, chapter_no, chapter_title, class, medium, "
+            "subject, sections, availability, reason FROM data_chapters WHERE "
+            + " AND ".join(where)
+            + " ORDER BY class, subject, book_code, chapter_no",
+            tuple(args),
+            path,
+        )
+
+    source = source_board(board, class_level, subject)
+    rows = query(source)
+    fallback = not rows and source != "NCERT"
+    if fallback:
+        rows = query("NCERT")
+    return [r | {"fallback": fallback} for r in rows]
 
 
 def get_chapter(chapter_id: str, path: str | Path | None = None) -> dict | None:

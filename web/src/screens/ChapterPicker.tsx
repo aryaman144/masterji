@@ -52,6 +52,9 @@ export function ChapterPicker({ profile, subject, onOpen }: Props) {
         <p className="muted" style={{ marginTop: 26 }}>Loading chapters…</p>
       ) : chapters.length > 0 ? (
         <>
+          {chapters[0]?.fallback && (
+            <p className="picker-note">Your board's own books aren't here yet. These are NCERT chapters, and your syllabus may differ.</p>
+          )}
           <div style={{ maxWidth: 460, marginTop: 18 }}>
             <label className="f">Chapter</label>
             <select className="sel" value={chapter} onChange={(e) => setChapter(e.target.value)}>

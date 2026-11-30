@@ -68,7 +68,8 @@ def test_catalogue_filters_and_board_mapping(tmp_path):
     assert store.source_board("CBSE", 10) == "NCERT"
     assert store.source_board("up board", 10) == "NCERT"  # DIKSHA links UP 9-12 to NCERT books
     assert store.source_board("Maharashtra", 10) != "NCERT"  # own books: a later run
-    assert store.list_catalogue("Maharashtra", 10, path=db) == []
+    # Q7: no Maharashtra books yet, so the NCERT rows, marked as a fallback
+    assert all(r["fallback"] for r in store.list_catalogue("Maharashtra", 10, path=db))
 
 
 def test_units_skip_intro_and_headers(tmp_path):
@@ -144,3 +145,18 @@ def test_routes(tmp_path, monkeypatch):
     assert [u["number"] for u in ch["units"]] == ["5.1", "5.2.1"]
     assert client.get("/api/data/chapters/ncert:nope").status_code == 404
     assert client.get("/api/data/facets").json()["options"][0]["ready"] == 1
+
+
+def test_board_without_books_falls_back_to_ncert(tmp_path):
+    from server.data import boards as B
+
+    db = build(tmp_path)
+    other = next(
+        b.label
+        for b in B.BOARDS
+        if not b.out_of_scope and store.source_board(b.label, 10) != "NCERT"
+    )
+    rows = store.list_catalogue(other, 10, "English", "Science", path=db)
+    assert rows and all(r["fallback"] for r in rows)
+    ncert = store.list_catalogue("NCERT", 10, "English", "Science", path=db)
+    assert ncert and not any(r["fallback"] for r in ncert)

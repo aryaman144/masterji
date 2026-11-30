@@ -608,3 +608,4 @@ select.sel:focus,input.inp:focus,textarea.inp:focus{border-color:var(--vast)}
   .tb-left .backbtn{font-size:0;gap:0;padding:6px}
   .tb-left .backbtn svg{width:20px;height:20px}
 }
+.picker-note{color:var(--vast);font-size:14px;margin:14px 0 0;max-width:460px}

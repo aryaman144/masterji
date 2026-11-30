@@ -8,6 +8,7 @@ export interface CatalogueRow {
   chapter_id: string; chapter_no: number; chapter_title: string; book_title: string;
   class: number; medium: string; subject: string; sections: number;
   availability: "ready" | "coming_soon"; reason: string;
+  fallback?: boolean; // Q7: NCERT rows shown because this board has no books yet
 }
 
 async function json<T>(url: string, fallback: T): Promise<T> {
