@@ -62,6 +62,7 @@ export interface EngineOptions {
   sample: boolean;
   confirmEnabled: boolean;
   muted: boolean;
+  quick?: boolean; // 30-second test: one section, one follow-up, faster pacing, short re-teach
 }
 
 const TURN_CAP = 90;
@@ -89,6 +90,11 @@ function quoteAround(text: string, kw: string): string {
   const hit = parts.find((p) => norm(p).includes(norm(kw))) ?? text;
   const q = hit.trim();
   return q.length > 140 ? q.slice(0, 137).trim() + "…" : q;
+}
+
+export function firstSentence(t: string): string {
+  const m = t.match(/^.*?[.।](\s|$)/);
+  return (m ? m[0] : t).trim();
 }
 
 type Listener = (s: VivaState) => void;
@@ -147,6 +153,10 @@ export class MockViva {
     return this.o.talk === "english" ? l.en : l.hi;
   }
 
+  private get maxFollowups() {
+    return this.o.quick ? 1 : MAX_FOLLOWUPS;
+  }
+
   get topic(): Topic {
     return this.s.topics[this.s.topicIndex];
   }
@@ -184,6 +194,7 @@ export class MockViva {
   }
 
   private async think(ms = 900) {
+    if (this.o.quick) ms = Math.round(ms * 0.35);
     this.set({ floor: "examiner_thinking", notice: "Masterji is thinking…" });
     await new Promise((r) => setTimeout(r, ms));
   }
@@ -203,7 +214,7 @@ export class MockViva {
   private ready(notice = "Tap the mic and explain") {
     if (this.destroyed) return;
     this.set({ floor: "student_ready", notice, turnSecondsLeft: TURN_CAP });
-    if (this.o.sample) window.setTimeout(() => this.tapStart(), 700);
+    if (this.o.sample) window.setTimeout(() => this.tapStart(), this.o.quick ? 250 : 700);
   }
 
   // ---------- topic flow ----------
@@ -224,7 +235,7 @@ export class MockViva {
 
   private async nextStep() {
     const open = this.topicIdeas().filter((r) => r.state === "not_assessed" || r.state === "not_shown");
-    if (open.length === 0 || this.followupsUsed >= MAX_FOLLOWUPS) {
+    if (open.length === 0 || this.followupsUsed >= this.maxFollowups) {
       // close the topic: anything not shown is a gap
       const ideas = { ...this.s.ideas };
       this.topicIdeas().forEach((r) => {
@@ -314,9 +325,9 @@ export class MockViva {
       if (i >= words.length) {
         clearInterval(step);
         this.set({ level: 0 });
-        window.setTimeout(() => this.endTurn(lineId, full), 700);
+        window.setTimeout(() => this.endTurn(lineId, full), this.o.quick ? 250 : 700);
       }
-    }, 230);
+    }, this.o.quick ? 110 : 230);
   }
 
   private armSilence() {
@@ -402,7 +413,7 @@ export class MockViva {
         this.set({ floor: "student_ready", notice: "Paused · tap the mic when you are ready" });
       } else {
         if (this.s.phase === "check") return this.finishCheck(false);
-        this.followupsUsed = MAX_FOLLOWUPS;
+        this.followupsUsed = this.maxFollowups;
         this.nextStep();
       }
       return;
@@ -472,8 +483,8 @@ export class MockViva {
     const topic = this.s.topics.find((t) => t.id === top.topicId)!;
     this.set({ phase: "reteach", reteach: { topic, idea: top.idea }, question: "" });
     await this.think(700);
-    await this.say(this.t(LINES.revisit), "reteach");
-    await this.say(this.t(topic.reteach.text), "reteach");
+    if (!this.o.quick) await this.say(this.t(LINES.revisit), "reteach");
+    await this.say(this.o.quick ? firstSentence(this.t(topic.reteach.text)) : this.t(topic.reteach.text), "reteach");
     this.set({ phase: "check" });
     await this.say(this.t(topic.reteach.check), "check", true);
     this.ready("Tap the mic and answer the check question");

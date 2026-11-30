@@ -8,9 +8,10 @@ interface Props {
   onStart: () => void; // big mic: continue where they stopped, or pick a chapter
   onPick: () => void;
   onSample: () => void;
+  onQuick: () => void;
 }
 
-export function Home({ profile, progress, onStart, onPick, onSample }: Props) {
+export function Home({ profile, progress, onStart, onPick, onSample, onQuick }: Props) {
   const ch = LIFE_PROCESSES;
   const nextIdx = progress ? ch.topics.findIndex((t) => t.id === progress.nextTopic) : -1;
   const pct = progress ? Math.round((Math.max(0, nextIdx) / ch.topics.length) * 100) : 0;
@@ -26,6 +27,7 @@ export function Home({ profile, progress, onStart, onPick, onSample }: Props) {
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <button className="btn" onClick={onPick}>Choose a chapter</button>
             <button className="btn ghost" onClick={onSample}>Try a sample viva</button>
+            <button className="btn lav" onClick={onQuick}>Quick 30-second test</button>
           </div>
           {progress && (
             <div className="card lasttime" style={{ marginTop: 30, maxWidth: 520 }}>

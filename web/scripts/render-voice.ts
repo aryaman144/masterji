@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { LIFE_PROCESSES } from "../src/content/lifeProcesses.ts";
 import { LINES } from "../src/mock/lines.ts";
 
+const firstSentence = (t: string) => ((t.match(/^.*?[.।](\s|$)/) || [t])[0]).trim();
+
 const OUT = join(import.meta.dirname, "..", "public", "audio");
 mkdirSync(OUT, { recursive: true });
 
@@ -21,6 +23,8 @@ for (const t of LIFE_PROCESSES.topics) {
   add(t.starterCue);
   add(t.closing);
   add(t.reteach.text);
+  texts.add(firstSentence(t.reteach.text.hi));
+  texts.add(firstSentence(t.reteach.text.en));
   add(t.reteach.check);
   t.ideas.forEach((i) => add(i.followup));
 }

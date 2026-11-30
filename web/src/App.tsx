@@ -12,6 +12,7 @@ import { fmt } from "./components/Mic";
 
 type Screen = "onboarding" | "home" | "picker" | "cover" | "viva";
 const PER_SESSION = 3;
+const QUICK_SESSION = 1;
 const SAMPLE_PROFILE: Profile = { id: "sample", name: "Aarav", klass: "Class 10", board: "CBSE", medium: "English", talk: "hinglish" };
 
 warmVoices();
@@ -21,6 +22,7 @@ export default function App() {
   const active = store.profiles.find((p) => p.id === store.activeId) ?? null;
   const [screen, setScreen] = useState<Screen>(active ? "home" : "onboarding");
   const [sample, setSample] = useState(false);
+  const [quick, setQuick] = useState(false);
   const [meter, setMeter] = useState<number | null>(null);
   const [runKey, setRunKey] = useState(0);
 
@@ -37,10 +39,11 @@ export default function App() {
     return {
       chapter: LIFE_PROCESSES,
       startTopic,
-      topicsPerSession: PER_SESSION,
+      topicsPerSession: quick ? QUICK_SESSION : PER_SESSION,
       name: profile.name,
       talk: profile.talk,
       sample,
+      quick,
       confirmEnabled: store.confirmEnabled,
       muted: store.muted,
     };
@@ -65,12 +68,13 @@ export default function App() {
 
   const goHome = () => {
     setSample(false);
+    setQuick(false);
     setScreen(store.profiles.length ? "home" : "onboarding");
   };
 
   return (
     <div className="shell">
-      {sample && <div className="samplebar">Sample viva · a recorded example, no microphone used</div>}
+      {sample && <div className="samplebar">{quick ? "Quick 30-second test · recorded answers, no microphone" : "Sample viva · a recorded example, no microphone used"}</div>}
       <header className="topbar">
         <span className="wordmark" onClick={goHome}>Masterji</span>
         <span className="crumb">{screen === "viva" || screen === "cover" ? `${LIFE_PROCESSES.subject} · ${LIFE_PROCESSES.title}` : ""}</span>
@@ -104,6 +108,7 @@ export default function App() {
           onStart={() => setScreen(progress && progress.nextTopic !== "done" ? "cover" : "picker")}
           onPick={() => setScreen("picker")}
           onSample={() => { setSample(true); setScreen("cover"); }}
+          onQuick={() => { setSample(true); setQuick(true); setRunKey((k) => k + 1); setScreen("viva"); }}
         />
       )}
       {screen === "picker" && profile && <ChapterPicker profile={profile} onOpen={() => setScreen("cover")} />}
