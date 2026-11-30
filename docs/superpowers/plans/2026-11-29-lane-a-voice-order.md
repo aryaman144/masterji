@@ -3170,14 +3170,14 @@ echo "deployed $(git rev-parse --short "$ref")"
   - **Run:** `deploy/ship.sh` with no `.env` on the VM yet, then on the VM run `cd /opt/masterji/app && GATE_PORT=3100 bash scripts/gate.sh`.
   - **Expected:** `GATE PASS`, with the build under the 600 s limit on the ARM CPUs. A Python wheel without an aarch64 build fails here. If one does, record it and pin or replace that dependency in a separate commit.
 
-- [ ] **Step 5: Keys and live start.**
+- [x] **Step 5: Keys and live start.** Done 30 Nov: `SITE_ADDRESS=130-210-11-47.sslip.io` (no domain; D66). Let's Encrypt certificate issued on first start; `/api/health` gives `live`; HTTP gives 308 to HTTPS; the web app and `/api/data/facets` are served; port 3000 is not public. The OCI Security List ingress for TCP 80 and 443 was added by Aryaman.
   - **Keys.** Aryaman copies `.env` himself (D52): `scp .env masterji-vm:/opt/masterji/app/.env && ssh masterji-vm 'chmod 600 /opt/masterji/app/.env'`. It holds the Sarvam, Deepgram and Groq keys, `LLM_PROVIDER=groq` and `SITE_ADDRESS`.
   - **Start.** Run `deploy/ship.sh` again; it keeps the `.env`. Then check:
     - `curl -s https://$SITE_ADDRESS/api/health` gives `{"status":"ok","mode":"live"}`;
     - `curl -sI http://$SITE_ADDRESS` gives a redirect to HTTPS;
     - `ssh masterji-vm 'ss -ltn | grep -c ":3000"'` gives `0`, because 3000 is not public.
 
-- [ ] **Step 6: End-to-end over the internet.**
+- [ ] **Step 6: End-to-end over the internet.** Client run done 30 Nov: `ws_client.py` over `wss://130-210-11-47.sslip.io`, `ncert:jesc105`, Hindi talk, 6 turns: first examiner audio median 1,503 ms, p95 2,207 ms (same as the laptop runs: the VM is 3 to 5 ms from Sarvam and Groq, so the hop costs little). No STT failover; terms cached on the VM. Phone check pending (needs Aryaman).
   - **Client run.** Run `uv run python scripts/ws_client.py --url wss://$SITE_ADDRESS --chapter <ready chapter> --turns 6` from the laptop. Record first examiner audio median and p95 against the localhost numbers (about 1 s). The difference is the network hop plus the VM's distance to Sarvam and Groq, from Step 0's latency lines.
   - **Phone check.** Open `https://$SITE_ADDRESS` on a phone on mobile data once Task 10 is in. Do one viva with the real microphone, and note any browser that refuses the microphone.
 
