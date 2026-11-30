@@ -121,6 +121,7 @@ class _Doc:
         self.lines: list[str] = []
         self.page_of: list[int] = []
         self.head_span: dict[int, int] = {}  # heading line -> how many lines the heading takes
+        self.vocab: Counter | None = None
         for p, text in enumerate(pages, start=1):
             for line in text.split("\n"):
                 self.lines.append(_norm_line(line))
@@ -254,8 +255,111 @@ def _numbered_heads(
             continue
         seen.add(num)
         last = t
-        out.append((i, num, title))
+        if doc.head_span.get(i, 1) == 1 and title.replace(" ", "").isupper():
+            title = _with_fragments(doc, i, title)
+        out.append((i, num, _fullest_title(num, title, layout or [])))
     return out
+
+
+def _squash(s: str) -> str:
+    return re.sub(r"[^0-9A-Za-z\u0900-\u097F]", "", s).upper()
+
+
+def _fullest_title(num: str, title: str, layout: list[dict]) -> str:
+    """Older pdftotext (poppler 21, the VM's) cuts letter-spaced capital headings ("5.1 WHA" for
+    "5.1 WHAT ARE LIFE PROCESSES?"). PyMuPDF's layout lines keep the full copy: use the longest
+    layout title for this number that extends the one we have."""
+    best, key = title, _squash(title)
+    for ln in layout:
+        m = _NUM_HEAD.match(_norm_line(ln["text"]))
+        if not m or m.group(1) != num:
+            continue
+        cand = m.group(2).strip()
+        if _squash(cand).startswith(key) and len(_squash(cand)) > len(_squash(best)):
+            best = cand
+    return best
+
+
+def _body_vocab(doc: "_Doc") -> Counter:
+    """Words from running text only (they contain lowercase letters). Fragments of letter-spaced
+    capital headings ("COORDINA", "TION") never appear there, so they can't pass as words."""
+    if doc.vocab is None:
+        doc.vocab = Counter(
+            w.lower()
+            for ln in doc.lines
+            for w in re.findall(r"[A-Za-z]{2,}", ln)
+            if not w.isupper()
+        )
+    return doc.vocab
+
+
+def _extends(w: str, vocab: Counter) -> bool:
+    w = w.lower()
+    return len(w) >= 5 and any(v.startswith(w) for v in vocab)
+
+
+def _rejoin_pieces(toks: list[str], vocab: Counter) -> list[str]:
+    """Join neighbouring pieces into a word the chapter uses, unless both are words already."""
+    toks = list(toks)
+    changed = True
+    while changed:
+        changed = False
+        for k in range(len(toks) - 1):
+            a, b = toks[k], toks[k + 1]
+            if not (a.isalpha() and b.isalpha()):
+                continue
+            both_words = a.lower() in vocab and b.lower() in vocab
+            if not both_words and ((a + b).lower() in vocab or _extends(a + b, vocab)):
+                toks[k : k + 2] = [a + b]
+                changed = True
+                break
+    return toks
+
+
+def _rejoin(title: str, vocab: Counter) -> str:
+    """Repair capital headings that letter-spacing broke apart:
+    join pieces into a word the chapter uses ("CHEMIC AL" -> "CHEMICAL", "PL ANTS" -> "PLANTS"), then
+    complete a cut-off word with the chapter's most common word that starts with it ("EQUA" -> "EQUATIONS")."""
+    if not title.replace(" ", "").isupper():
+        return title
+    toks = _rejoin_pieces(title.split(" "), vocab)
+    for k, tok in enumerate(toks):
+        if tok.isalpha() and len(tok) >= 3 and tok.lower() not in vocab:
+            cands = [
+                (n, v) for v, n in vocab.items() if v.startswith(tok.lower()) and v != tok.lower()
+            ]
+            if cands:
+                toks[k] = max(cands)[1].upper()
+    return " ".join(toks)
+
+
+def _with_fragments(doc: "_Doc", i: int, title: str) -> str:
+    """Older pdftotext moves the rest of a letter-spaced heading onto the next short capital lines
+    ("1.1 CHEMIC" / "EQUATIONS" / "CHEMICAL"): continue the cut word, extend cut words, and append
+    whole words from them."""
+    vocab = _body_vocab(doc)
+    toks, used = title.split(" "), 0
+    for j in range(i + 1, min(i + 4, len(doc.lines))):
+        ln = doc.lines[j]
+        if not (ln and len(ln) <= 30 and re.fullmatch(r"[A-Z][A-Z \-’']*", ln)):
+            break
+        used = j - i
+        frag = _rejoin_pieces(ln.split(), vocab)  # "TION IN PL ANTS" -> TION IN PLANTS
+        if frag and toks[-1].isalpha():  # the cut word continues: COORDINA + TION
+            joined = toks[-1] + frag[0]
+            if joined.lower() in vocab or _extends(joined, vocab):
+                toks[-1], frag = joined, frag[1:]
+        for fw in frag:
+            hit = next(
+                (k for k, t in enumerate(toks) if fw.startswith(t) and len(fw) > len(t)), None
+            )
+            if hit is not None:
+                toks[hit] = fw
+            elif fw.lower() in vocab and fw not in toks:
+                toks.append(fw)
+    if used:
+        doc.head_span[i] = max(doc.head_span.get(i, 1), used + 1)
+    return " ".join(toks)
 
 
 def _follows(last: tuple | None, t: tuple) -> bool:
@@ -444,6 +548,8 @@ def split(chapter: dict, profile: dict) -> SplitResult:
         heads = _font_heads(doc, layout, styles) if styles else []
         if not 2 <= len(heads) <= 6:  # titled parts of one lesson ("A Baker from Goa", "Coorg")
             heads = []
+    vocab = _body_vocab(doc)
+    heads = [(i, num, _rejoin(title, vocab)) for i, num, title in heads]
     mode_used = mode
     if len(heads) < 2 and mode in (
         "numbered",

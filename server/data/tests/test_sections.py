@@ -204,3 +204,23 @@ def test_zero_numbered_heading_does_not_crash_the_score():
     ch = {"pages": pages, "layout": [], "chapter_no": 4, "title": "Zero"}
     r = S.split(ch, {"mode": "numbered", "prefix_rule": "chapter", "max_depth": 3})
     assert 0 <= r.score <= 100
+
+
+def test_letter_spaced_headings_from_old_pdftotext_are_repaired():
+    """poppler 21 (the VM's) cuts letter-spaced capital headings and scatters the rest."""
+    body = (
+        "Chemical equations show reactants and products. A balanced chemical equation has "
+        "equal atoms on both sides, and equations are written with symbols. " * 6
+    )
+    plants = "Coordination in plants happens without a nervous system; plants respond slowly. " * 8
+    pages = [f"1.1 CHEMIC\nEQUATIONS\nCHEMICAL\n{body}\n1.2 COORDINA\nTION IN PL ANTS\n{plants}"]
+    layout = [
+        line("1.1 CHEMIC", size=14),
+        line("1.1 CHEMICAL EQUA", size=14),
+        line("1.2 COORDINA", size=14),
+        line(body),
+    ]
+    ch = {"pages": pages, "layout": layout, "chapter_no": 1, "title": "Reactions"}
+    r = S.split(ch, {"mode": "numbered", "prefix_rule": "chapter", "max_depth": 3})
+    assert [s.title for s in r.sections] == ["CHEMICAL EQUATIONS", "COORDINATION IN PLANTS"]
+    assert r.sections[0].text.startswith("Chemical equations")  # fragments left out of the text

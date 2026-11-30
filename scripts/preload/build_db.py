@@ -206,7 +206,7 @@ def _finish_books(conn, p: dict, batch: int, done_files: list) -> Counter:
     return counts
 
 
-def run(limit: int | None, workers: int, retry_failed: bool = False) -> None:
+def run(limit: int | None, workers: int, retry_failed: bool = False, rebuild: str = "") -> None:
     if not PLAN.exists():
         sys.exit("no plan yet: run `build_db.py plan` first")
     p = json.loads(PLAN.read_text())
@@ -221,17 +221,22 @@ def run(limit: int | None, workers: int, retry_failed: bool = False) -> None:
     excluded = {f"{s['code']}:{s['n']}" for s in p["sizes"] if s["excluded"]}
     p["batches"] = [[c for c in b if c not in excluded] for b in p["batches"]]
     conn = store.connect()
-    if retry_failed:  # one extra batch with only the chapters whose download or extraction failed
-        failed = conn.execute(
-            "SELECT book_code, chapter_no FROM data_chapters WHERE reason LIKE '%_failed%'"
-        ).fetchall()
+    if retry_failed or rebuild:  # one extra batch: failed chapters, or a listed set to redo
+        if rebuild:
+            ids = Path(rebuild).read_text().split()
+            q = "SELECT book_code, chapter_no FROM data_chapters WHERE chapter_id IN (%s)"
+            failed = conn.execute(q % ",".join("?" * len(ids)), ids).fetchall()
+        else:
+            failed = conn.execute(
+                "SELECT book_code, chapter_no FROM data_chapters WHERE reason LIKE '%_failed%'"
+            ).fetchall()
         keys = [f"{code}:{n}" for code, n in failed if f"{code}:{n}" not in excluded]
         with conn:
             conn.executemany(
                 "DELETE FROM data_chapters WHERE chapter_id = ?", [(_cid(k),) for k in keys]
             )
         p["batches"] = p["batches"] + [keys]  # a new batch number, so finished batches stay done
-        print(f"retrying {len(keys)} failed chapters", flush=True)
+        print(f"redoing {len(keys)} chapters", flush=True)
     with conn:  # chapters with no PDF on NCERT's site, or left out, are listed as coming soon
         for s in p["sizes"]:
             if not s["bytes"] or s["excluded"]:
@@ -344,11 +349,12 @@ def main() -> None:
     ap.add_argument(
         "--retry-failed", action="store_true", help="retry chapters whose download failed"
     )
+    ap.add_argument("--rebuild", default="", help="file of chapter ids to extract and split again")
     a = ap.parse_args()
     if a.cmd == "plan":
         plan(a.batch_gb)
     elif a.cmd == "run":
-        run(a.limit, a.workers, a.retry_failed)
+        run(a.limit, a.workers, a.retry_failed, a.rebuild)
     else:
         report()
 
