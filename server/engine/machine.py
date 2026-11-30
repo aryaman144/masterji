@@ -248,6 +248,16 @@ class VivaMachine:
         """D58: the session cap was hit; finish the current section, then end."""
         self.capped = True
 
+    def finish_now(self) -> list[Action]:
+        """#6 (Q4): end at once. No re-teach; gaps so far are saved; the report follows."""
+        if self.phase == "done":
+            return []
+        self.capped = True
+        self.phase = "done"
+        self.section_index = len(self.pack.sections)
+        out: list[Action] = [SaveGap(s.id, False) for s in self._gaps()]
+        return out + [self._say(self._line("closing"), "closing"), Finish(dict(self.statuses))]
+
     # ---- AI-written openers (D33, D39: prefetched off the critical path) -----------
     def upcoming_section(self) -> Section | None:
         """The next section to open: its opener can be written now."""
@@ -372,6 +382,8 @@ class VivaMachine:
         return any(q == question for q, _ in self._qa.get(section.id, []))
 
     async def on_turn(self, text: str, turn_id: str | None = None) -> list[Action]:
+        if self.phase == "done":
+            return []  # #6: nothing runs after the end
         control = match_control(text)
         if control == "repeat" and self._last_say:
             return [Say(self._last_say.text, "repeat"), Listen()]
@@ -395,6 +407,8 @@ class VivaMachine:
         tid = turn_id or f"t{self._turns}"
         self._qa.setdefault(section.id, []).append([self._question, text])
         result = await self.judge(self._judge_input(text, tid, section))
+        if self.phase == "done":
+            return []  # the student finished while the judge was running
         actions = self._apply(result, section)
         shown = self.statuses[section.id] in SHOWN
         if self.phase == "check":

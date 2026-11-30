@@ -7,7 +7,9 @@ from contracts.verdict.verdict import FollowUp, JudgeResult, Verdict
 from server.engine.lines import LINES
 from server.engine.machine import (
     MAX_QUESTION_CHARS,
+    Finish,
     JudgeInput,
+    SaveGap,
     Say,
     VivaMachine,
     is_dont_know,
@@ -63,3 +65,23 @@ def test_dont_know_detection():
     assert is_dont_know("मुझे नहीं पता।")
     assert not is_dont_know("pata nahi par shayad paudhe dhoop se khana banate hain")
     assert not is_dont_know("glucose")
+
+
+async def test_finish_now_goes_straight_to_the_report():
+    m = VivaMachine(PACK, Counting())
+    m.start()
+    await m.on_turn("haan")
+    await m.on_turn("galat jawab")  # Counting says not_shown: section 1 is not_shown_yet
+    actions = m.finish_now()
+    assert m.phase == "done"
+    assert any(isinstance(a, Finish) for a in actions)
+    assert [a.idea_id for a in actions if isinstance(a, SaveGap)] == [S0.id]
+    assert "reteach" not in [a.kind for a in actions if isinstance(a, Say)]  # Q4: no re-teach
+    assert await m.on_turn("late answer") == []  # nothing runs after the end
+
+
+async def test_finish_now_twice_is_a_no_op():
+    m = VivaMachine(PACK, Counting())
+    m.start()
+    m.finish_now()
+    assert m.finish_now() == []

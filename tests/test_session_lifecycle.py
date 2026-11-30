@@ -39,3 +39,14 @@ def test_second_connection_takes_over_the_session(client):
             again = wait_for(second, lambda e: e["type"] == "session_ready")[-1]
             assert again["session_id"] == sid and again["resumed"] is True
     assert wait_until(lambda: sid not in LIVE)
+
+
+def test_finish_now_sends_report_ready(client):
+    with client.websocket_connect(WS_URL) as ws:
+        send(ws, type="session_start")
+        wait_for(ws, your_turn)
+        send(ws, type="text_answer", text="haan")  # warm-up -> section 1 question
+        wait_for(ws, your_turn)
+        send(ws, type="finish_now")
+        done = wait_for(ws, lambda e: e["type"] == "report_ready")[-1]
+        assert done["session_id"]

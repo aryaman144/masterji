@@ -26,6 +26,21 @@
         "title": "ClientTiming",
         "type": "object"
       },
+      "FinishNow": {
+        "description": "#6: the student ends the viva early; straight to the report, no re-teach.",
+        "properties": {
+          "type": {
+            "const": "finish_now",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "FinishNow",
+        "type": "object"
+      },
       "PlaybackDone": {
         "properties": {
           "type": {
@@ -125,6 +140,7 @@
     "discriminator": {
       "mapping": {
         "client_timing": "#/$defs/ClientTiming",
+        "finish_now": "#/$defs/FinishNow",
         "playback_done": "#/$defs/PlaybackDone",
         "session_start": "#/$defs/SessionStart",
         "tap_finish": "#/$defs/TapFinish",
@@ -152,6 +168,9 @@
       },
       {
         "$ref": "#/$defs/TextAnswer"
+      },
+      {
+        "$ref": "#/$defs/FinishNow"
       },
       {
         "$ref": "#/$defs/ClientTiming"

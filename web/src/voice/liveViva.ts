@@ -267,6 +267,12 @@ export class LiveViva {
     this.send({ type: "tap_finish" });
   }
 
+  finishNow() {
+    // #6: stop Masterji mid-line, then end the viva; the server sends the closing and report_ready
+    if (this.speaking) this.interrupt();
+    this.send({ type: "finish_now" });
+  }
+
   interrupt() {
     // Drop everything up to the newest generation heard; the server's next line comes with a
     // higher generation_id, which the playback worklet adopts.

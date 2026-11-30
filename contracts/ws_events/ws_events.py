@@ -54,6 +54,12 @@ class TextAnswer(BaseModel):
     text: str
 
 
+class FinishNow(BaseModel):
+    """#6: the student ends the viva early; straight to the report, no re-teach."""
+
+    type: Literal["finish_now"]
+
+
 class ClientTiming(BaseModel):
     """Measured in the browser: tap_finish -> first examiner sample played (G3 metric)."""
 
@@ -63,7 +69,14 @@ class ClientTiming(BaseModel):
 
 
 ClientEvent = Annotated[
-    SessionStart | TapStart | TapFinish | TapInterrupt | PlaybackDone | TextAnswer | ClientTiming,
+    SessionStart
+    | TapStart
+    | TapFinish
+    | TapInterrupt
+    | PlaybackDone
+    | TextAnswer
+    | FinishNow
+    | ClientTiming,
     Field(discriminator="type"),
 ]
 _client_adapter = TypeAdapter(ClientEvent)

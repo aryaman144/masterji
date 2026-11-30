@@ -28,6 +28,7 @@ from contracts.ws_events.ws_events import (
     Caption,
     ClientTiming,
     Error,
+    FinishNow,
     IdeaLabel,
     IdeaStatus,
     PlaybackDone,
@@ -385,6 +386,15 @@ class EngineProcessor(FrameProcessor):
         await self._send_state()
         await self._finalize("text")
 
+    async def _finish_now(self) -> None:
+        """#6: the half-said answer is dropped, a judge call still running is ignored."""
+        if self._s.floor == "done":
+            return
+        self._s.interrupts += 1  # _on_student_turn drops Say/Listen from an overtaken reply
+        self._cancel_flush()
+        self._asm.finalize("tap", [])
+        await self._run(self.machine.finish_now())
+
     # ---- frames --------------------------------------------------------------------
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
@@ -401,6 +411,8 @@ class EngineProcessor(FrameProcessor):
             elif isinstance(ev, PlaybackDone):
                 if self._s.on_playback_done(ev.generation_id):
                     await self._send_state()
+            elif isinstance(ev, FinishNow):
+                await self._finish_now()
             elif isinstance(ev, ClientTiming):
                 logger.info(f"timing client_first_audio gen={ev.generation_id} ms={ev.ms}")
             return

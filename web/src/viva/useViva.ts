@@ -27,6 +27,7 @@ export function useViva(opts: EngineOptions | LiveOptions | null) {
     tapStart: () => ref.current?.tapStart(),
     tapFinish: () => ref.current?.tapFinish(),
     interrupt: () => ref.current?.interrupt(),
+    finishNow: () => ref.current?.finishNow(),
     textAnswer: (t: string) => ref.current?.textAnswer(t),
     confirmWord: (yes: boolean) => ref.current?.confirmWord(yes),
   };

@@ -392,6 +392,10 @@ export class MockViva {
     this.handleAnswer(text.trim(), id);
   }
 
+  finishNow() {
+    this.set({ phase: "report", floor: "done" });
+  }
+
   interrupt() {
     if (this.s.floor === "examiner_speaking") {
       this.speaking?.cancel();

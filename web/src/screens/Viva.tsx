@@ -193,6 +193,9 @@ export function Viva({ opts, chapter, onFinished, onExit, setMeter }: Props) {
             ))}
           </div>
         </div>
+        {s.topics.length > 0 && (
+          <button className="btn sm ghost" onClick={() => v.finishNow()}>Finish and see my report</button>
+        )}
         <button className="linkbtn" onClick={onExit}>Save and leave</button>
       </aside>
 
