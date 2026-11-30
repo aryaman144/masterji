@@ -221,21 +221,25 @@ def run(limit: int | None, workers: int, retry_failed: bool = False, rebuild: st
     excluded = {f"{s['code']}:{s['n']}" for s in p["sizes"] if s["excluded"]}
     p["batches"] = [[c for c in b if c not in excluded] for b in p["batches"]]
     conn = store.connect()
+    only: set[int] | None = None
     if retry_failed or rebuild:  # one extra batch: failed chapters, or a listed set to redo
-        if rebuild:
-            ids = Path(rebuild).read_text().split()
-            q = "SELECT book_code, chapter_no FROM data_chapters WHERE chapter_id IN (%s)"
-            failed = conn.execute(q % ",".join("?" * len(ids)), ids).fetchall()
+        if rebuild:  # ids from the file itself, so a rerun still works after its rows were deleted
+            keys = [f"{cid[6:-2]}:{int(cid[-2:])}" for cid in Path(rebuild).read_text().split()]
         else:
             failed = conn.execute(
                 "SELECT book_code, chapter_no FROM data_chapters WHERE reason LIKE '%_failed%'"
             ).fetchall()
-        keys = [f"{code}:{n}" for code, n in failed if f"{code}:{n}" not in excluded]
+            keys = [f"{code}:{n}" for code, n in failed]
+        keys = [k for k in keys if k not in excluded]
         with conn:
             conn.executemany(
                 "DELETE FROM data_chapters WHERE chapter_id = ?", [(_cid(k),) for k in keys]
             )
-        p["batches"] = p["batches"] + [keys]  # a new batch number, so finished batches stay done
+        # a fresh batch number: earlier retries and rebuilds stay done, this one is new
+        last = conn.execute("SELECT MAX(batch) FROM data_batches").fetchone()[0]
+        nxt = max(len(p["batches"]), (last if last is not None else -1) + 1)
+        p["batches"] = p["batches"] + [[] for _ in range(nxt - len(p["batches"]))] + [keys]
+        only = {len(p["batches"]) - 1}  # a retry or rebuild touches nothing but its own list
         print(f"redoing {len(keys)} chapters", flush=True)
     with conn:  # chapters with no PDF on NCERT's site, or left out, are listed as coming soon
         for s in p["sizes"]:
@@ -249,7 +253,7 @@ def run(limit: int | None, workers: int, retry_failed: bool = False, rebuild: st
     done_chapters = 0
     t0 = time.monotonic()
     for k, batch in enumerate(p["batches"]):
-        if store.batch_done(conn, k):
+        if store.batch_done(conn, k) or (only is not None and k not in only):
             continue
         if limit is not None and done_chapters >= limit:
             break
