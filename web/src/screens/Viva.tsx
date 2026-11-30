@@ -83,6 +83,7 @@ export function Viva({ opts, chapter, onFinished, onExit, setMeter }: Props) {
           {s.topics.map((t, i) => {
             const st = s.phase !== "topic" || i < s.topicIndex ? "done" : i === s.topicIndex ? "now" : "locked";
             const rs = ideasOf(t.id);
+            const result = st !== "done" ? "" : shownOf(t.id) === rs.length ? "all" : shownOf(t.id) > 0 ? "part" : "none"; // #12
             if (st === "locked")
               return (
                 <div key={t.id} className="vt locked" aria-label={`Topic ${i + 1}, locked`}>
@@ -97,7 +98,7 @@ export function Viva({ opts, chapter, onFinished, onExit, setMeter }: Props) {
               );
             const open = openTopics[t.id] ?? st === "now";
             return (
-              <div key={t.id} className={`vt ${st} ${open ? "open" : ""}`}>
+              <div key={t.id} className={`vt ${st} ${result} ${open ? "open" : ""}`}>
                 <button className="vt-head" onClick={() => setOpenTopics({ ...openTopics, [t.id]: !open })} aria-expanded={open}>
                   <span className="vt-dot" />
                   <b>{t.id} {t.title}</b>

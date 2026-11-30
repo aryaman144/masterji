@@ -315,6 +315,8 @@ select.sel:focus,input.inp:focus,textarea.inp:focus{border-color:var(--vast)}
 .vt-dot{width:10px;height:10px;border-radius:50%;background:var(--line);flex:none}
 .vt.now .vt-dot{background:var(--flare)}
 .vt.done .vt-dot{background:var(--fathom)}
+.vt.done.part .vt-dot{background:var(--glow)}
+.vt.done.none .vt-dot{background:repeating-linear-gradient(45deg,#E58C86 0 2px,#F8E4E4 2px 4px)}
 .vt-count{margin-left:auto;font-size:12px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
 .vt-subs{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
 .vt:not(.now):not(.done) .vt-subs{display:none}

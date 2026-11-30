@@ -3,6 +3,7 @@
 import type { Idea, Topic } from "../content/lifeProcesses";
 import type { EngineOptions, Floor, IdeaResult, IdeaState, Line, Phase, VivaState } from "../mock/engine";
 import type { ServerEvent } from "./events";
+import { groupTopics } from "../viva/groupTopics";
 
 // Worklets are plain files in web/public/voice/ (copied as is). Vite would inline them as data:
 // URLs, which Safari rejects for audio worklets.
@@ -55,7 +56,8 @@ export class LiveViva {
   private speaking = false;
   private started = false;
   private turnCap: number | null = TURN_CAP;
-  private moved = false; // N1: another tab took this viva over
+  private moved = false;
+  private topicOf: number[] = []; // server section index -> topic index (#6) // N1: another tab took this viva over
   private tapFinishAt: number | null = null;
   private turnStartedAt = 0;
   private clock = 0;
@@ -185,9 +187,10 @@ export class LiveViva {
     switch (ev.type) {
       case "session_ready": {
         try { sessionStorage.setItem(this.sessionKey, ev.session_id); } catch { /* private window */ }
-        const topics = ev.ideas.map((i) => topicFromUnit(i.idea_id, i.number, i.label));
+        const { topics, topicOf } = groupTopics(ev.ideas);
+        this.topicOf = topicOf;
         const ideas: Record<string, IdeaResult> = {};
-        for (const t of topics) ideas[t.ideas[0].id] = { topicId: t.id, idea: t.ideas[0], state: "not_assessed", quote: "" };
+        for (const t of topics) for (const idea of t.ideas) ideas[idea.id] = { topicId: t.id, idea, state: "not_assessed", quote: "" };
         this.set({ topics, ideas });
         break;
       }
@@ -196,7 +199,7 @@ export class LiveViva {
         this.listening = ev.listening;
         const floor = (ev.floor === "student_finalizing" ? "examiner_thinking" : ev.floor || this.s.floor) as Floor;
         const p: Partial<VivaState> = { floor, phase: this.s.phase === "reteach" && ev.phase === "check" ? "reteach" : PHASE[ev.phase] ?? this.s.phase };
-        if (ev.section_index > 0) p.topicIndex = ev.section_index - 1;
+        if (ev.section_index > 0) p.topicIndex = this.topicOf[ev.section_index - 1] ?? this.s.topicIndex;
         this.turnCap = ev.max_secs ?? null;
         if (!ev.listening || this.turnCap === null) p.turnSecondsLeft = this.turnCap ?? -1; // -1: no timer
         this.set(p);
