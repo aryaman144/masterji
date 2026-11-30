@@ -9,7 +9,7 @@ interface Props {
   onOpen: (chapterNumber: number) => void;
 }
 
-export function ChapterPicker({ profile, subject, onBack, onOpen }: Props) {
+export function ChapterPicker({ profile, subject, onOpen }: Props) {
   const [chapter, setChapter] = useState(5);
   const meta = SUBJECT_META.find((m) => m.name === subject) ?? SUBJECT_META[0];
   const chapters = subject === "Science" ? SCIENCE_CHAPTERS : [];
@@ -18,7 +18,6 @@ export function ChapterPicker({ profile, subject, onBack, onOpen }: Props) {
 
   return (
     <div className="page wide">
-      <button className="linkbtn" onClick={onBack} style={{ paddingLeft: 0 }}>← All subjects</button>
       <div className="chhead">
         <span className="chbadge" style={{ background: meta.color, color: meta.ink }}>{meta.hi}</span>
         <div>

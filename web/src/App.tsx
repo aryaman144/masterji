@@ -23,7 +23,19 @@ warmVoices();
 export default function App() {
   const [store, setStore] = useState<Store>(load);
   const active = store.profiles.find((p) => p.id === store.activeId) ?? null;
-  const [screen, setScreen] = useState<Screen>(active && !window.location.hash.includes("landing") ? "home" : "landing");
+  const [screen, setScreenRaw] = useState<Screen>(active && !window.location.hash.includes("landing") ? "home" : "landing");
+  const [trail, setTrail] = useState<Screen[]>([]);
+  const setScreen = (next: Screen) => {
+    setTrail((t) => (next === "home" || next === "landing" ? [] : [...t, screen]));
+    setScreenRaw(next);
+  };
+  const goBack = () => {
+    const prev = trail[trail.length - 1] ?? (store.profiles.length ? "home" : "landing");
+    setTrail((t) => t.slice(0, -1));
+    if (screen === "viva") setMeter(null);
+    if (prev === "home" || prev === "landing") { setSample(false); setQuick(false); }
+    setScreenRaw(prev === "viva" ? "cover" : prev);
+  };
   const [sample, setSample] = useState(false);
   const [quick, setQuick] = useState(false);
   const [subject, setSubject] = useState("Science");
@@ -83,7 +95,15 @@ export default function App() {
     <div className="shell">
       {sample && <div className="samplebar">{quick ? "Quick 30-second test · recorded answers, no microphone" : "Sample viva · a recorded example, no microphone used"}</div>}
       <header className="topbar">
-        <span className="wordmark" onClick={() => (screen === "home" ? setScreen("landing") : goHome())} title="Masterji"><Wordmark size={26} /></span>
+        <span className="tb-left">
+          {screen !== "home" && (
+            <button className="backbtn" onClick={goBack} aria-label="Go back">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+              Back
+            </button>
+          )}
+          <span className="wordmark" onClick={() => (screen === "home" ? setScreen("landing") : goHome())} title="Masterji"><Wordmark size={26} /></span>
+        </span>
         <span className="crumb">{screen === "viva" || screen === "cover" ? `${LIFE_PROCESSES.subject} · ${LIFE_PROCESSES.title}` : ""}</span>
         <div className="tb-right">
           {meter !== null && <span className="meter"><i />{fmt(meter)}</span>}

@@ -20,7 +20,7 @@ export function Viva({ opts, chapter, onFinished, onExit, setMeter }: Props) {
   const s = v.state;
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
-  const [showLog, setShowLog] = useState(false);
+  const [openTopics, setOpenTopics] = useState<Record<string, boolean>>({});
   const logRef = useRef<HTMLDivElement>(null);
   const reported = useRef(false);
 
@@ -29,8 +29,9 @@ export function Viva({ opts, chapter, onFinished, onExit, setMeter }: Props) {
   }, [s?.sessionSeconds, s?.phase, setMeter, s]);
   useEffect(() => () => setMeter(null), [setMeter]);
   useEffect(() => {
-    if (showLog) logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
-  }, [showLog, s?.lines.length, s?.lines[s?.lines.length - 1]?.text]);
+    const el = logRef.current;
+    if (el) requestAnimationFrame(() => (el.scrollTop = el.scrollHeight));
+  }, [s?.lines.length, s?.lines[s?.lines.length - 1]?.text]);
   useEffect(() => {
     if (s?.phase === "report" && !reported.current) {
       reported.current = true;
@@ -80,23 +81,39 @@ export function Viva({ opts, chapter, onFinished, onExit, setMeter }: Props) {
         </div>
         <div className="v-topics">
           {s.topics.map((t, i) => {
-            const st = s.phase !== "topic" || i < s.topicIndex ? "done" : i === s.topicIndex ? "now" : "";
+            const st = s.phase !== "topic" || i < s.topicIndex ? "done" : i === s.topicIndex ? "now" : "locked";
             const rs = ideasOf(t.id);
+            if (st === "locked")
+              return (
+                <div key={t.id} className="vt locked" aria-label={`Topic ${i + 1}, locked`}>
+                  <div className="vt-head">
+                    <span className="vt-lock">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+                    </span>
+                    <b>Topic {i + 1}</b>
+                    <span className="vt-count">Unlocks next</span>
+                  </div>
+                </div>
+              );
+            const open = openTopics[t.id] ?? st === "now";
             return (
-              <div key={t.id} className={`vt ${st}`}>
-                <div className="vt-head">
+              <div key={t.id} className={`vt ${st} ${open ? "open" : ""}`}>
+                <button className="vt-head" onClick={() => setOpenTopics({ ...openTopics, [t.id]: !open })} aria-expanded={open}>
                   <span className="vt-dot" />
                   <b>{t.id} {t.title}</b>
                   <span className="vt-count">{shownOf(t.id)}/{rs.length}</span>
-                </div>
-                <ul className="vt-subs">
-                  {rs.map((r) => (
-                    <li key={r.idea.id} className={stateClass(r)}>
-                      <i />
-                      {r.idea.label}
-                    </li>
-                  ))}
-                </ul>
+                  <span className="vt-chev">▾</span>
+                </button>
+                {open && (
+                  <ul className="vt-subs">
+                    {rs.map((r) => (
+                      <li key={r.idea.id} className={stateClass(r)}>
+                        <i />
+                        {r.idea.label}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             );
           })}
@@ -162,11 +179,12 @@ export function Viva({ opts, chapter, onFinished, onExit, setMeter }: Props) {
           </div>
         )}
 
-        <button className="v-logtoggle" onClick={() => setShowLog(!showLog)} aria-expanded={showLog}>
-          {showLog ? "Hide transcript ▴" : "Show full transcript ▾"}
-        </button>
-        {showLog && (
-          <div className="v-log" ref={logRef}>
+      </section>
+
+      <aside className="v-panel">
+        <div className="vp-card vp-log">
+          <div className="vp-label">Full transcript</div>
+          <div className="v-log copy" ref={logRef}>
             {s.lines.map((l) => (
               <div key={l.id} className={`ln ${l.role === "student" ? "st" : "ex"} ${l.kind === "interrupted" ? "small" : ""}`}>
                 <span className="who">{l.role === "student" ? "You" : "Masterji"}</span>
@@ -174,28 +192,6 @@ export function Viva({ opts, chapter, onFinished, onExit, setMeter }: Props) {
               </div>
             ))}
           </div>
-        )}
-      </section>
-
-      <aside className="v-panel">
-        <div className="vp-card">
-          <div className="vp-label">Session time</div>
-          <div className="vp-time">{fmt(s.sessionSeconds)}</div>
-          <div className="vp-sub">{listening ? `This answer: ${fmt(Math.max(0, s.turnSecondsLeft))} left` : "Each answer: up to 1:30"}</div>
-        </div>
-        {topic && !reteaching && (
-          <div className="vp-card">
-            <div className="vp-label">This topic</div>
-            <div className="vp-big">{curIdeas.filter((r) => r.state === "explained_alone" || r.state === "after_hint").length}<span>/{curIdeas.length}</span></div>
-            <div className="vp-sub">ideas explained</div>
-            <div className="vp-dots">{curIdeas.map((r) => <i key={r.idea.id} className={stateClass(r)} />)}</div>
-          </div>
-        )}
-        <div className="vp-card tips">
-          <div className="vp-label">Say anytime</div>
-          <p><b>“दोबारा”</b> repeat the question</p>
-          <p><b>“रुको”</b> pause</p>
-          <p><b>“बाद में”</b> skip this one</p>
         </div>
         <button className="linkbtn" onClick={onExit}>Save and leave</button>
       </aside>

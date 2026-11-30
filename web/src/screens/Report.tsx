@@ -54,7 +54,7 @@ export function Report({ s, chapter, name, talk, onHome }: Props) {
   const rowsFor = (tid: string): IdeaResult[] => all.filter((r) => r.topicId === tid);
 
   return (
-    <div className="page wide rc-page">
+    <div className="rc-page">
       <div className="rc">
         <header className="rc-head">
           <span className="rc-crest"><MjMark size="50%" color="#FFFFEB" /></span>
@@ -70,86 +70,85 @@ export function Report({ s, chapter, name, talk, onHome }: Props) {
           </div>
         </header>
 
-        <section className="rc-summary">
-          <div>
-            <h1>
-              You explained <em>{headline}</em> in your own words.
-            </h1>
+        <div className="rc-body">
+          <section className="rc-sheet">
+            <div className="rc-row rc-th">
+              <span>Topic and idea</span>
+              <span>Your words</span>
+              <span>Result</span>
+            </div>
+            <div className="rc-rows">
+              {s.topics.map((t) => (
+                <div key={t.id} className="rc-topic">
+                  <div className="rc-tname">{t.id} {t.title}</div>
+                  {rowsFor(t.id).map((r) => (
+                    <div key={r.idea.id} className={`rc-row ${r.state}`}>
+                      <span className="rc-idea" title={r.idea.label}>{r.idea.label}</span>
+                      <span className="rc-quote" title={r.quote || ""}>{r.quote ? <q>{r.quote}</q> : <i>Not explained yet</i>}</span>
+                      <span className="rc-res">
+                        {r.idea.id === fixedId ? <em className="fixed">Fixed today</em> : <em>{STATE_LABEL[r.state]}</em>}
+                        <b className="tick">{r.state === "explained_alone" || r.state === "after_hint" ? "✓" : ""}</b>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="rc-right">
+            <div className="rc-summary">
+              <h1>
+                You explained <em>{headline}</em> in your own words.
+              </h1>
+              <div className="rc-stamp" aria-label={stamp}>
+                <span>{stamp}</span>
+              </div>
+            </div>
             <div className="rc-grades">
               <div className="g-alone"><b>{alone}</b>Explained alone</div>
               <div className="g-hint"><b>{hint}</b>After a hint</div>
               <div className="g-gap"><b>{gaps.length}</b>To revisit</div>
             </div>
-          </div>
-          <div className="rc-stamp" aria-label={stamp}>
-            <span>{stamp}</span>
-          </div>
-        </section>
-
-        <section className="rc-sheet">
-          <div className="rc-row rc-th">
-            <span>Topic and idea</span>
-            <span>Your words</span>
-            <span>Result</span>
-          </div>
-          {s.topics.map((t) => (
-            <div key={t.id} className="rc-topic">
-              <div className="rc-tname">{t.id} {t.title}</div>
-              {rowsFor(t.id).map((r) => (
-                <div key={r.idea.id} className={`rc-row ${r.state}`}>
-                  <span className="rc-idea">{r.idea.label}</span>
-                  <span className="rc-quote">{r.quote ? <q>{r.quote}</q> : <i>Not explained yet</i>}</span>
-                  <span className="rc-res">
-                    {r.idea.id === fixedId ? <em className="fixed">Fixed today</em> : <em>{STATE_LABEL[r.state]}</em>}
-                    {(r.state === "explained_alone" || r.state === "after_hint") && <b className="tick">✓</b>}
+            <div className="rc-remarks">
+              <div className="rc-label">Masterji's remarks</div>
+              <p>{remark}</p>
+              <div className="rc-signrow">
+                <span className="rc-sign">
+                  <MjMark size={16} color="#034F46" />
+                  <span>Masterji</span>
+                </span>
+                {fixedId && s.reteach && (
+                  <span className="rc-sticky">
+                    <b>Re-taught today</b>
+                    <span>{s.reteach.idea.label} ✓</span>
                   </span>
-                </div>
-              ))}
+                )}
+              </div>
             </div>
-          ))}
-        </section>
-
-        <section className="rc-bottom">
-          <div className="rc-remarks">
-            <div className="rc-label">Masterji's remarks</div>
-            <p>{remark}</p>
-            <div className="rc-sign">
-              <MjMark size={18} color="#034F46" />
-              <span>Masterji</span>
+            <div className="rc-slip">
+              <div className="rc-cut">✂ For {name}'s parents</div>
+              <p>{note}</p>
+              <button className="play" onClick={() => speak(note)}>▶ Play note</button>
             </div>
-          </div>
-          {fixedId && s.reteach && (
-            <div className="rc-sticky">
-              <b>Re-taught today</b>
-              <span>{s.reteach.idea.label}</span>
-              <small>Checked with a fresh question ✓</small>
-            </div>
-          )}
-        </section>
-
-        <section className="rc-slip">
-          <div className="rc-cut">✂ For {name}'s parents</div>
-          <div className="rc-slip-body">
-            <p>{note}</p>
-            <button className="play" onClick={() => speak(note)}>▶ Play note</button>
-          </div>
-        </section>
+          </section>
+        </div>
       </div>
 
-      <aside className="rc-side">
-        <button className="btn block" onClick={onHome}>Back to home</button>
-        <div className="card rc-fb">
-          <div style={{ fontWeight: 600 }}>Did Masterji get this right?</div>
+      <div className="rc-actions">
+        <button className="btn" onClick={onHome}>Back to home</button>
+        <div className="rc-fb">
+          <span>Did Masterji get this right?</span>
           {feedback ? (
-            <p className="muted" style={{ margin: "10px 0 0" }}>{feedback === "yes" ? "Thanks. That helps Masterji learn what works." : "Thanks for telling us. We'll use this to improve how Masterji listens."}</p>
+            <span className="muted">{feedback === "yes" ? "Thanks. That helps Masterji learn what works." : "Thanks for telling us. We'll use it to improve how Masterji listens."}</span>
           ) : (
-            <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
-              <button className="btn sm ghost" style={{ flex: 1 }} onClick={() => setFeedback("yes")}>Yes</button>
-              <button className="btn sm ghost" style={{ flex: 1 }} onClick={() => setFeedback("no")}>No</button>
-            </div>
+            <>
+              <button className="btn sm ghost" onClick={() => setFeedback("yes")}>Yes</button>
+              <button className="btn sm ghost" onClick={() => setFeedback("no")}>No</button>
+            </>
           )}
         </div>
-      </aside>
+      </div>
     </div>
   );
 }
