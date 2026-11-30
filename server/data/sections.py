@@ -619,7 +619,7 @@ def _score(doc: _Doc, sections: list[Section], heads: list, mode: str) -> tuple[
             parts = n.split(".")
             if len(parts) >= 2:
                 groups.setdefault(parts[0], set()).add(int(parts[1]))
-        ratios = [len(g) / max(g) for g in groups.values() if g]
+        ratios = [min(1.0, len(g - {0}) / max(g)) for g in groups.values() if g and max(g) > 0]
         continuity = sum(ratios) / len(ratios) if ratios else 0.0
     elif mode in ("font", "exercise", "lesson"):
         continuity = 1.0 if len(heads) >= 2 else 0.6

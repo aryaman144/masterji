@@ -143,7 +143,7 @@ def _cache(cid: str) -> Path:
     return EXTRACTED / f"{F.safe_id(cid)}.json"
 
 
-def _finish_books(conn, p: dict, batch: int) -> Counter:
+def _finish_books(conn, p: dict, batch: int, done_files: list) -> Counter:
     """Split and save every book whose chapters have all been extracted (or have failed)."""
     counts: Counter = Counter()
     have = {f"{s['code']}:{s['n']}" for s in p["sizes"] if s["bytes"] and not s.get("excluded")}
@@ -182,20 +182,27 @@ def _finish_books(conn, p: dict, batch: int) -> Counter:
             row["chapter_title"] = S.chapter_title(
                 c["layout"], c.get("title_from_pdf") or row["chapter_title"]
             )
-            split = S.split(
-                {
-                    "pages": c["pages"],
-                    "layout": c["layout"],
-                    "chapter_no": c["chapter_no"],
-                    "title": row["chapter_title"],
-                    "subject": b["subject"],
-                },
-                profile or {"mode": "lesson"},
-            ).as_dict()
+            try:
+                split = S.split(
+                    {
+                        "pages": c["pages"],
+                        "layout": c["layout"],
+                        "chapter_no": c["chapter_no"],
+                        "title": row["chapter_title"],
+                        "subject": b["subject"],
+                    },
+                    profile or {"mode": "lesson"},
+                ).as_dict()
+            except Exception as e:  # noqa: BLE001 - one bad chapter must never stop the run
+                row |= {
+                    "availability": store.COMING_SOON,
+                    "reason": f"split_failed: {type(e).__name__}",
+                }
+                counts[store.save_chapter(conn, row)] += 1
+                continue
             row |= {"split_mode": split["mode"], "split_score": split["score"]}
             counts[store.save_chapter(conn, row, split["sections"], split["items"])] += 1
-        for f in files:
-            f.unlink(missing_ok=True)
+        done_files.extend(files)
     return counts
 
 
@@ -281,10 +288,13 @@ def run(limit: int | None, workers: int, retry_failed: bool = False) -> None:
         shutil.rmtree(
             F.PDF_DIR, ignore_errors=True
         )  # the batch's PDFs are gone before the next one
+        done_files: list[Path] = []
         with conn:
-            counts = _finish_books(conn, p, k)
+            counts = _finish_books(conn, p, k, done_files)
             complete = len(todo) == len(remaining)
             store.mark_batch(conn, k, batch, nbytes, "done" if complete else "partial")
+        for f in done_files:  # only after the batch is committed, so a crash never loses text
+            f.unlink(missing_ok=True)
         print(
             f"batch {k + 1}/{len(p['batches'])}: {len(todo)} chapters, {nbytes / 1e6:.0f} MB, "
             f"{time.monotonic() - tb:.0f} s; saved {dict(counts)}; total {time.monotonic() - t0:.0f} s",

@@ -196,3 +196,11 @@ def test_follows():
     assert S._follows((5, 2), (5, 4))  # one missed heading allowed
     assert not S._follows((5, 2), (5, 7))
     assert S._follows((1, 3), (2, 1))  # History starts a new theme
+
+
+def test_zero_numbered_heading_does_not_crash_the_score():
+    body = filler("an intro numbered zero", 10)
+    pages = [f"4.0 Overview\n{body}\n4.1 First Topic\n{body}"]
+    ch = {"pages": pages, "layout": [], "chapter_no": 4, "title": "Zero"}
+    r = S.split(ch, {"mode": "numbered", "prefix_rule": "chapter", "max_depth": 3})
+    assert 0 <= r.score <= 100
