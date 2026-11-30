@@ -10,6 +10,7 @@ import { ChapterPicker } from "./screens/ChapterPicker";
 import { Cover } from "./screens/Cover";
 import { Viva } from "./screens/Viva";
 import { fmt } from "./components/Mic";
+import { Wordmark } from "./components/MjMark";
 
 type Screen = "landing" | "onboarding" | "home" | "picker" | "cover" | "viva";
 const PER_SESSION = 3;
@@ -80,7 +81,7 @@ export default function App() {
     <div className="shell">
       {sample && <div className="samplebar">{quick ? "Quick 30-second test · recorded answers, no microphone" : "Sample viva · a recorded example, no microphone used"}</div>}
       <header className="topbar">
-        <span className="wordmark" onClick={() => (screen === "home" ? setScreen("landing") : goHome())} title="Masterji">Masterji</span>
+        <span className="wordmark" onClick={() => (screen === "home" ? setScreen("landing") : goHome())} title="Masterji"><Wordmark size={26} /></span>
         <span className="crumb">{screen === "viva" || screen === "cover" ? `${LIFE_PROCESSES.subject} · ${LIFE_PROCESSES.title}` : ""}</span>
         <div className="tb-right">
           {meter !== null && <span className="meter"><i />{fmt(meter)}</span>}

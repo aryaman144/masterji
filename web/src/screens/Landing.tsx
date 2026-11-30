@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import "../styles/landing.css";
+import { MjMark, Wordmark } from "../components/MjMark";
 
 interface Props {
   onStart: () => void;
@@ -10,12 +11,7 @@ const RAW =
   "तो basically glucose टूटता है… और फिर energy मिलती है, शायद oxygen के साथ? हाँ, और पहले pyruvate बनता है cytoplasm में, फिर… ";
 const ASKED = "Masterji asks · दौड़ते वक़्त muscles को oxygen कम मिले तो क्या होगा? · ";
 
-const MIC = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="#FFFFEB" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="9" y="3" width="6" height="11" rx="3" />
-    <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7" />
-  </svg>
-);
+const MIC = <MjMark size="44%" color="#FFFFEB" />;
 
 function useInView<T extends Element>(threshold = 0.35) {
   const ref = useRef<T>(null);
@@ -75,7 +71,7 @@ function SpeechRibbon({ onMic }: { onMic: () => void }) {
         <span key={`r${pop}`} className="ripple" />
         <span key={`q${pop}`} className="ripple r2" />
         <button key={`m${pop}`} className="lp-mic pop" onClick={press} aria-label="Hear a sample viva">
-          {MIC}
+          <MjMark size="44%" color="#FFFFEB" live />
         </button>
       </div>
     </div>
@@ -246,7 +242,7 @@ function Hub() {
           ))}
         </div>
         <div className="hub-core">
-          <span className="core-mic">{MIC}</span>
+          <span className="core-mic"><MjMark size="40%" color="#1A1A1A" live /></span>
         </div>
         <div className="hub-out">
           <div className="out-title">Your classroom</div>
@@ -336,7 +332,7 @@ export function Landing({ onStart, onSample }: Props) {
   return (
     <div className="lp">
       <nav className="lp-nav">
-        <span className="lp-word">Masterji</span>
+        <Wordmark size={28} />
         <span className="lp-links">
           <a href="#how">How it works</a>
           <a href="#chapters">Every chapter</a>
@@ -417,7 +413,7 @@ export function Landing({ onStart, onSample }: Props) {
       </section>
 
       <footer className="lp-foot">
-        <span className="lp-word">Masterji</span>
+        <Wordmark size={22} />
         <span>Team StratWise, BITS Pilani · Built for India Runs on Voice, Scaler × Wispr Flow</span>
       </footer>
     </div>

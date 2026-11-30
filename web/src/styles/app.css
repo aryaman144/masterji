@@ -226,3 +226,10 @@ select.sel:focus,input.inp:focus,textarea.inp:focus{border-color:var(--vast)}
 .stats div{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:12.5px;color:var(--muted);font-weight:600}
 .stats b{display:block;font-size:22px;color:var(--vast);font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Masterji mark */
+.mj-mark{display:block;flex:none;overflow:visible}
+.mj-mark rect{transition:height 90ms linear,y 90ms linear}
+.mj-live rect{transform-box:fill-box;transform-origin:center;animation:mjidle 1.8s ease-in-out infinite}
+@keyframes mjidle{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.82)}}
+@media (prefers-reduced-motion:reduce){.mj-live rect{animation:none}}

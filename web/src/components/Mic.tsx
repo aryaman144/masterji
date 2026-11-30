@@ -1,11 +1,7 @@
 import type { Floor } from "../mock/engine";
+import { MjMark } from "./MjMark";
 
-const GLYPH = (
-  <svg className="glyph" viewBox="0 0 24 24" fill="none" stroke="#FFFFEB" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="9" y="3" width="6" height="11" rx="3" />
-    <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7" />
-  </svg>
-);
+const GLYPH = <MjMark size="40%" color="#FFFFEB" />;
 
 export type MicMode = "ready" | "listen" | "think" | "speak" | "off";
 
@@ -62,13 +58,7 @@ export function Mic({ mode, size = 180, level = 0, secondsLeft, cap = 90, onPres
       <button className="mic" onClick={onPress} aria-label={label ?? "Microphone"} disabled={mode === "off"}>
         {mode === "ready" && GLYPH}
         {mode === "off" && GLYPH}
-        {mode === "listen" && (
-          <span className="bars">
-            {heights.map((h, i) => (
-              <span key={i} style={{ height: h }} />
-            ))}
-          </span>
-        )}
+        {mode === "listen" && <MjMark size="44%" color="#FFFFEB" level={level} />}
         {mode === "think" && (
           <span className="dots">
             <span />
