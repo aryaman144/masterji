@@ -4,13 +4,14 @@ import type { EngineOptions, VivaState } from "./mock/engine";
 import { warmVoices } from "./mock/speech";
 import { load, resetAll, save, type Profile, type Store } from "./store";
 import { Onboarding } from "./screens/Onboarding";
+import { Landing } from "./screens/Landing";
 import { Home } from "./screens/Home";
 import { ChapterPicker } from "./screens/ChapterPicker";
 import { Cover } from "./screens/Cover";
 import { Viva } from "./screens/Viva";
 import { fmt } from "./components/Mic";
 
-type Screen = "onboarding" | "home" | "picker" | "cover" | "viva";
+type Screen = "landing" | "onboarding" | "home" | "picker" | "cover" | "viva";
 const PER_SESSION = 3;
 const QUICK_SESSION = 1;
 const SAMPLE_PROFILE: Profile = { id: "sample", name: "Aarav", klass: "Class 10", board: "CBSE", medium: "English", talk: "hinglish" };
@@ -20,7 +21,7 @@ warmVoices();
 export default function App() {
   const [store, setStore] = useState<Store>(load);
   const active = store.profiles.find((p) => p.id === store.activeId) ?? null;
-  const [screen, setScreen] = useState<Screen>(active ? "home" : "onboarding");
+  const [screen, setScreen] = useState<Screen>(active && !window.location.hash.includes("landing") ? "home" : "landing");
   const [sample, setSample] = useState(false);
   const [quick, setQuick] = useState(false);
   const [meter, setMeter] = useState<number | null>(null);
@@ -69,14 +70,17 @@ export default function App() {
   const goHome = () => {
     setSample(false);
     setQuick(false);
-    setScreen(store.profiles.length ? "home" : "onboarding");
+    setScreen(store.profiles.length ? "home" : "landing");
   };
+
+  if (screen === "landing")
+    return <Landing onStart={() => setScreen(store.profiles.length ? "home" : "onboarding")} onSample={() => { setSample(true); setScreen("cover"); }} />;
 
   return (
     <div className="shell">
       {sample && <div className="samplebar">{quick ? "Quick 30-second test · recorded answers, no microphone" : "Sample viva · a recorded example, no microphone used"}</div>}
       <header className="topbar">
-        <span className="wordmark" onClick={goHome}>Masterji</span>
+        <span className="wordmark" onClick={() => (screen === "home" ? setScreen("landing") : goHome())} title="Masterji">Masterji</span>
         <span className="crumb">{screen === "viva" || screen === "cover" ? `${LIFE_PROCESSES.subject} · ${LIFE_PROCESSES.title}` : ""}</span>
         <div className="tb-right">
           {meter !== null && <span className="meter"><i />{fmt(meter)}</span>}
@@ -93,7 +97,7 @@ export default function App() {
             </>
           )}
           {screen === "home" && !sample && (
-            <button className="linkbtn" onClick={() => { resetAll(); setStore(load()); setScreen("onboarding"); }}>Reset</button>
+            <button className="linkbtn" onClick={() => { resetAll(); setStore(load()); setScreen("landing"); }}>Reset</button>
           )}
         </div>
       </header>
