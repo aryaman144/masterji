@@ -2,8 +2,9 @@
 
 OpenAI-compatible chat completions with a strict JSON schema (constrained decoding on
 gpt-oss-120b). Streaming is not allowed with structured output on Groq, so every call returns
-whole. One retry, and only while time is left before the deadline (D60 budget). Never logs
-the key, the prompt or the student's words.
+whole. Keys rotate per call (server.llm.keys); a 429 moves to the next key, then to the fallback
+model. Retries only while time is left before the deadline (D60 budget). Never logs a key, the
+prompt or the student's words.
 """
 
 import json
@@ -16,6 +17,7 @@ from pydantic import BaseModel, ValidationError
 
 from contracts.config.config import Settings
 from contracts.llm.llm import LLMError
+from server.llm.keys import KeyPool, retry_after
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -50,27 +52,43 @@ def strict_schema(model: type[BaseModel]) -> dict:
     return _strict(raw, raw.get("$defs", {}))
 
 
+def _error_code(r: httpx.Response) -> str:
+    """Groq's error code and type, never its message (it can quote the prompt): N2."""
+    try:
+        e = r.json().get("error") or {}
+    except ValueError:
+        return ""
+    return f"{e.get('code') or ''} {e.get('type') or ''}".strip()
+
+
 class GroqClient:
     def __init__(
         self,
-        api_key: str,
+        keys: "KeyPool | str",
         model: str,
         reasoning_effort: str = "low",
         deadline_secs: float = 4.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        fallback_model: str | None = None,
     ):
+        self.pool = keys if isinstance(keys, KeyPool) else KeyPool([keys])
         self.model = model
+        self.fallback_model = fallback_model or None
         self.reasoning_effort = reasoning_effort
         self.deadline_secs = deadline_secs
         self.calls = 0  # HTTP requests sent (tests check one per judged turn)
-        self.last_ms = 0  # wall time of the last complete_json, both attempts
-        self._http = httpx.AsyncClient(
-            headers={"Authorization": f"Bearer {api_key}"}, transport=transport
-        )
+        self.last_ms = 0  # wall time of the last complete_json, all attempts
+        self._http = httpx.AsyncClient(transport=transport)  # the key goes on each request
 
     @classmethod
-    def from_settings(cls, s: Settings) -> "GroqClient":
-        return cls(s.llm_api_key, s.llm_model, s.llm_reasoning_effort, s.llm_deadline_secs)
+    def from_settings(cls, s: Settings, pool: KeyPool | None = None) -> "GroqClient":
+        return cls(
+            pool or KeyPool(s.llm_keys),
+            s.llm_model,
+            s.llm_reasoning_effort,
+            s.llm_deadline_secs,
+            fallback_model=s.llm_fallback_model,
+        )
 
     def _body(self, system: str, user: str, schema: type[BaseModel], name: str) -> dict:
         return {
@@ -93,25 +111,46 @@ class GroqClient:
         body = self._body(system, user, schema, name)
         t0 = time.monotonic()
         deadline = t0 + self.deadline_secs
-        error, attempts = "no attempt", 0
+        max_attempts = 3 if len(self.pool) > 1 or self.fallback_model else 2
+        model, error, attempts = self.model, "no attempt", 0
         try:
-            for attempt in (1, 2):
+            while attempts < max_attempts:
                 left = deadline - time.monotonic()
-                if attempt == 2 and left < MIN_RETRY_SECS:
+                if attempts and left < MIN_RETRY_SECS:
                     break
+                picked = self.pool.take(model)
+                if picked is None and model == self.model and self.fallback_model:
+                    model = self.fallback_model  # every key rests on the main model (#25)
+                    picked = self.pool.take(model)
+                if picked is None and len(self.pool) == 1:
+                    picked = 0, self.pool.key(0)  # one key, no fallback: retry it (D60)
+                if picked is None:
+                    error = "all keys rate-limited"
+                    break
+                index, key = picked
                 self.calls += 1
                 attempts += 1
                 try:
-                    r = await self._http.post(GROQ_URL, json=body, timeout=max(left, 0.1))
+                    r = await self._http.post(
+                        GROQ_URL,
+                        json=body | {"model": model},
+                        headers={"Authorization": f"Bearer {key}"},
+                        timeout=max(left, 0.1),
+                    )
                 except httpx.TimeoutException:
                     error = "timeout"
                     continue
                 except httpx.HTTPError as e:
                     error = f"http error {type(e).__name__}"
                     continue
+                if r.status_code == 429:
+                    self.pool.rest(index, model, retry_after(r.headers))
+                    error = f"status 429 ({self.pool.label(index)}, {model})"
+                    continue
                 if r.status_code != 200:
-                    error = f"status {r.status_code}"
-                    if r.status_code in RETRY_STATUS:
+                    code = _error_code(r)
+                    error = f"status {r.status_code} {code}".strip()
+                    if r.status_code in RETRY_STATUS or "json_validate_failed" in code:
                         continue
                     break
                 try:

@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     llm_provider: str = ""  # "groq" is the only one wired
     llm_model: str = "openai/gpt-oss-120b"
     llm_api_key: str = ""
+    llm_api_keys: str = ""  # key cycler: more Groq keys, comma-separated, merged with llm_api_key
+    # One try on this model when every key is rate-limited on llm_model (its limits are separate).
+    llm_fallback_model: str = "openai/gpt-oss-20b"
     llm_reasoning_effort: Literal["low", "medium", "high"] = "low"  # the judge (critical path)
     # Openers are written off the critical path; at low they stated the answer (30 Nov probe).
     llm_opener_reasoning_effort: Literal["low", "medium", "high"] = "medium"
@@ -35,3 +38,8 @@ class Settings(BaseSettings):
     @property
     def mode(self) -> Literal["live", "sample"]:
         return "live" if self.sarvam_api_key else "sample"
+
+    @property
+    def llm_keys(self) -> list[str]:
+        keys = (k.strip() for k in [self.llm_api_key, *self.llm_api_keys.split(",")])
+        return list(dict.fromkeys(k for k in keys if k))

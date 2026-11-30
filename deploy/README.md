@@ -39,7 +39,8 @@ scp .env masterji-vm:/opt/masterji/app/.env && ssh masterji-vm 'chmod 600 /opt/m
 ```
 
 It needs the Sarvam, Deepgram and Groq keys, `LLM_PROVIDER=groq`, and `SITE_ADDRESS` (the domain
-pointing at the VM, or `<ip-with-dashes>.sslip.io`).
+pointing at the VM, or `<ip-with-dashes>.sslip.io`). Optional: `LLM_API_KEYS`, more Groq keys,
+comma-separated; calls rotate over them.
 
 ## Check
 

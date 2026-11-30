@@ -17,6 +17,7 @@ from server.engine.machine import Judge
 from server.engine.pack import load_pack, with_terms
 from server.engine.store import GapStore
 from server.engine.types_provisional import VivaPack, load_pack_json
+from server.llm.keys import KeyPool
 from server.voice.pipeline import build_worker
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
@@ -34,19 +35,32 @@ _STORES: dict[str, GapStore] = {}
 _TERMS_TASKS: set[asyncio.Task] = set()  # keeps late terms calls alive until they are cached
 
 
+_POOLS: dict[tuple[str, ...], KeyPool] = {}
+
+
+def pool_for(settings: Settings) -> KeyPool:
+    """One key pool per process (#25), so every session sees which keys are resting."""
+    keys = tuple(settings.llm_keys)
+    if keys not in _POOLS:
+        _POOLS[keys] = KeyPool(list(keys))
+    return _POOLS[keys]
+
+
 def make_judge(settings: Settings):
     """(judge, opener writer, re-teach writer, clients to close). Live judge only with live
     voice and a Groq key (D59); the keyless and sample paths keep the FakeGrader (D57)."""
-    if settings.mode == "live" and settings.llm_api_key and settings.llm_provider == "groq":
+    if settings.mode == "live" and settings.llm_keys and settings.llm_provider == "groq":
         from server.llm.client import GroqClient
         from server.llm.judge import GroqJudge, OpenerWriter, ReteachWriter
 
-        judge_llm = GroqClient.from_settings(settings)
+        pool = pool_for(settings)
+        judge_llm = GroqClient.from_settings(settings, pool)
         opener_llm = GroqClient(
-            settings.llm_api_key,
+            pool,
             settings.llm_model,
             settings.llm_opener_reasoning_effort,
             deadline_secs=8.0,  # off the critical path: the pack opener is used if it is late
+            fallback_model=settings.llm_fallback_model,
         )
         judge: Judge = GroqJudge(judge_llm)
         return judge, OpenerWriter(opener_llm), ReteachWriter(opener_llm), [judge_llm, opener_llm]
