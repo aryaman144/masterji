@@ -3166,7 +3166,7 @@ echo "deployed $(git rev-parse --short "$ref")"
   - **`.env.example`:** add `SITE_ADDRESS=` with a comment: the domain whose A record points at the VM, or `<ip-with-dashes>.sslip.io` when there is none (D66).
   - **Local check:** `docker compose -f docker-compose.yml -f deploy/compose.vm.yml config >/dev/null` with `SITE_ADDRESS=localhost` exported. Expected: no error.
 
-- [ ] **Step 4: Keyless gate on the VM (proves the ARM build).**
+- [x] **Step 4: Keyless gate on the VM (proves the ARM build).** Done 30 Nov: `GATE PASS (build 84 s)` on the A1 VM, 4 gate tests pass in the image; no aarch64 wheel issues.
   - **Run:** `deploy/ship.sh` with no `.env` on the VM yet, then on the VM run `cd /opt/masterji/app && GATE_PORT=3100 bash scripts/gate.sh`.
   - **Expected:** `GATE PASS`, with the build under the 600 s limit on the ARM CPUs. A Python wheel without an aarch64 build fails here. If one does, record it and pin or replace that dependency in a separate commit.
 
