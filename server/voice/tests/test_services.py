@@ -36,3 +36,14 @@ async def test_rest_flag_swaps_in_http_services(monkeypatch):
     assert isinstance(make_stt(s, "hi", []), SarvamHttpSTTService)
     async with aiohttp.ClientSession() as http:
         assert isinstance(make_tts(s, "en", http), SarvamHttpTTSService)
+
+
+def test_sarvam_realtime_stt_has_keepalive(monkeypatch):
+    """N3: no mic audio reaches the STT while Masterji talks; without keepalive Sarvam closes
+    after about 40 s and reconnects at the next tap."""
+    from server.voice.services import STT_KEEPALIVE_SECS
+
+    monkeypatch.setenv("SARVAM_API_KEY", "dummy")
+    stt = make_stt(Settings(), "hi", [])
+    assert isinstance(stt, SarvamRealtimeSTTService)
+    assert stt._keepalive_timeout == STT_KEEPALIVE_SECS

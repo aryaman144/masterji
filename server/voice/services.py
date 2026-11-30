@@ -18,6 +18,9 @@ from server.voice.sample_script import SAMPLE_SCRIPT
 LANG = {"hi": Language.HI_IN, "en": Language.EN_IN}
 DEEPGRAM_LANG = {"hi": "hi", "en": "en-IN"}
 REST_TTS_TIMEOUT_SECS = 10.0
+# N3: Sarvam closes a realtime socket after about 40 s with no audio. The mic reaches the STT
+# only on the student's floor, so send silence after 20 s idle instead of reconnecting.
+STT_KEEPALIVE_SECS = 20.0
 # D14 placeholder until Shubhra picks: one female persona, Sarvam's education style, both languages.
 DEFAULT_VOICE = {"hi": "ritu_hi_edtech", "en": "ritu_en_edtech"}
 
@@ -39,6 +42,7 @@ def make_stt(settings: Settings, language: str, keyterms: list[str]) -> FramePro
             endpointing=settings.sarvam_stt_endpointing,
             sample_rate=16000,
             keyterms=terms,
+            keepalive_timeout=STT_KEEPALIVE_SECS,
             settings=SarvamRealtimeSTTService.Settings(
                 model="saaras:v4", mode="codemix", language=LANG[language]
             ),
