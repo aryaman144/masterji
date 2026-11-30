@@ -466,3 +466,143 @@ select.sel:focus,input.inp:focus,textarea.inp:focus{border-color:var(--vast)}
 .vp-log .v-log .ln.st .txt{font-size:19.5px;line-height:28px}
 .vp-log .v-log .ln.ex .txt{font-size:16px;line-height:25px}
 .vp-log .vp-label{font-size:12px}
+
+/* ===== phones: laptop-first screens stacked for 360 to 760 px ===== */
+@supports (height:100dvh){
+  @media (min-width:1101px){.viva2{height:calc(100dvh - 64px)}}
+  @media (min-width:1001px){.shell:has(.rc-page){height:100dvh}}
+}
+@media (max-width:760px){
+  /* shell: 16px gutters, a shorter top bar that never overflows */
+  .topbar{height:56px;padding:0 16px;gap:8px}
+  .tb-left{gap:8px;min-width:0}
+  .tb-right{gap:6px;min-width:0;overflow-x:auto;scrollbar-width:none}
+  .tb-right::-webkit-scrollbar{display:none}
+  .crumb{display:none}
+  .backbtn{min-height:40px;padding:6px 10px 6px 6px}
+  .pf{flex:none;min-height:40px}
+  .pf:has(i){font-size:0;gap:0;padding:5px}
+  .pf i{font-size:13px;width:30px;height:30px}
+  .tb-right .linkbtn{min-height:40px;font-size:13px}
+  .meter{padding:6px 9px;font-size:13px}
+  .page{padding:24px 16px 40px}
+  .h1{font-size:clamp(38px,11vw,48px)}
+  .h2{font-size:30px}
+  .lead{font-size:16.5px}
+  .btn{min-height:48px}
+
+  /* home: buttons full width, a smaller mic */
+  .homegrid{min-height:0;gap:8px}
+  .homegrid > div:first-child .btn{flex:1 1 100%}
+  .micstage{padding:20px 0 8px}
+  .micstage .micwrap{--size:150px!important}
+
+  /* onboarding: heading and card, then the form; the steps list is laptop-only */
+  .page.onb{min-height:0;gap:22px;padding-top:20px}
+  .onb .h1{margin:6px 0 16px}
+  .idcard{transform:none}
+  .id-body{padding:14px}
+  .id-photo{width:56px;height:56px;font-size:28px}
+  .id-name{font-size:24px}
+  .nextsteps{display:none}
+
+  /* subjects and picker: titles set inline for laptops */
+  .page.wide > h1.h2{font-size:34px!important}
+  .page.wide > p.muted{margin-bottom:20px!important;font-size:15.5px!important}
+  .subjgrid{gap:14px}
+  .sc-cover{height:96px}
+  .sc-glyph{width:76px;height:76px;bottom:6px}
+  .sc-hi{left:26px;top:16px;font-size:24px}
+  .sc-body{padding:12px 16px 14px}
+  .sc-body b{font-size:24px}
+  .sc-body small{min-height:0}
+  .chhead{gap:12px;align-items:flex-start}
+  .chbadge{width:56px;height:56px;font-size:12px;border-radius:12px}
+  .chhead h1.h2{font-size:30px!important}
+  .chlist{grid-template-columns:1fr}
+  .ch{min-height:56px}
+  .page.wide .btn:not(.sm){width:100%}
+
+  /* cover: a shorter book, the outline below it */
+  .fitpage{min-height:0;align-items:flex-start;padding-top:16px}
+  .covergrid{gap:24px}
+  .covergrid .cover,.cover{min-height:300px;padding:24px 22px}
+  .cover h1{font-size:46px}
+  .cover .art{width:220px;height:220px;right:-40px;bottom:-30px}
+  .cover-facts{left:22px;bottom:20px;gap:18px}
+  .cover-facts b{font-size:26px}
+  .ol-head{font-size:15px}
+  .ol-subs{display:none}
+  .cover-cta{position:sticky;bottom:0;z-index:5;margin:0 -16px;padding:14px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(to bottom,rgba(255,255,235,0),var(--lumen) 18%)}
+  .toggles.row{flex-wrap:wrap;gap:12px 22px}
+  .toggle{min-height:44px}
+
+
+  /* report card: stacked, each idea on two lines */
+  .rc-page{padding:12px 16px 20px}
+  .rc-head{grid-template-columns:auto 1fr;gap:10px 12px;padding:10px 14px}
+  .rc-crest{width:40px;height:40px}
+  .rc-title b{font-size:26px}
+  .rc-meta{grid-column:1 / -1;justify-content:start;gap:6px 18px;font-size:13px}
+  .rc-body{padding:12px 10px 14px;gap:16px}
+  .rc-th{display:none}
+  .rc-row{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 12px}
+  .rc-quote{grid-column:1 / -1;grid-row:2}
+  .rc-summary{padding-right:92px;min-height:84px}
+  .rc-stamp{width:84px;height:84px}
+  .rc-stamp span{font-size:19px}
+  .rc-grades{gap:8px}
+  .rc-grades div{padding:6px 8px;font-size:11px}
+  .rc-signrow{flex-wrap:wrap}
+  .rc-actions{flex-direction:column;align-items:stretch}
+  .rc-actions > .btn{width:100%}
+  .rc-fb{flex-wrap:wrap}
+}
+/* viva on phones, portrait or landscape */
+@media (max-width:760px), (orientation:landscape) and (max-height:500px){
+  /* viva: progress strip, then question, words and mic; transcript below */
+  .viva2{grid-template-columns:minmax(0,1fr);height:auto;padding:12px 16px 0;gap:14px}
+  .v-outline{display:flex;gap:0}
+  .v-outline .minicover,.v-outline .legend{display:none}
+  .v-topics{flex-direction:row;gap:3px;flex:none}
+  .vt{flex:1;min-width:0;height:6px;padding:0;border:none;border-radius:9px;background:var(--lumen-dk);box-shadow:none;overflow:hidden}
+  .vt > *{display:none!important}
+  .vt.done{background:var(--fathom)}
+  .vt.now{background:var(--flare);border:none;box-shadow:none}
+  .vt.locked{background:var(--lumen-dk);border:none}
+  .v-stage{justify-content:flex-start;overflow:visible;padding:0}
+  .v-eyebrow{font-size:11.5px;letter-spacing:.1em}
+  .v-question{font-size:clamp(21px,6vw,26px);margin:8px 0}
+  .v-hint{font-size:14px}
+  .v-words{padding:12px 16px 14px}
+  .v-words p{font-size:19px;min-height:54px;max-height:30vh}
+  .v-teach{padding:16px 18px}
+  .v-teach p{font-size:17px}
+  .v-check{font-size:17px}
+  .v-dock{position:sticky;bottom:0;z-index:5;width:calc(100% + 32px);margin:12px -16px 0;gap:28px;padding:14px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(to bottom,rgba(255,255,235,0),var(--lumen) 22%)}
+  .v-dock .micwrap{--size:112px!important;flex:none}
+  .v-dock .iconbtn{flex:none}
+  .v-stage .statetext{margin-top:6px}
+  .v-panel{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+  .vp-log .v-log.copy{flex:none;max-height:46vh}
+  .v-panel .linkbtn{min-height:44px}
+}
+/* phone landscape: words beside the mic, so neither is pushed off the short screen */
+@media (orientation:landscape) and (max-height:500px){
+  .viva2{padding-top:8px;gap:10px}
+  .v-stage{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:18px;align-items:center}
+  .v-stage > *{grid-column:1 / -1}
+  .v-stage > .v-words{grid-column:1;order:1}
+  .v-stage > .v-dock{grid-column:2;order:2}
+  .v-stage > .alert,.v-stage > .statetext,.v-stage > .typebox{order:3}
+  .v-question{font-size:clamp(18px,2.6vw,22px);margin:4px 0}
+  .v-words p{font-size:17px;min-height:44px;max-height:38vh;overflow-y:auto}
+  .v-dock{position:static;width:auto;margin:0;gap:22px;padding:0;background:none}
+  .v-dock .micwrap{--size:88px!important}
+  .v-stage .statetext{margin-top:2px}
+}
+@media (max-width:420px){
+  .row2{grid-template-columns:1fr}
+  .tb-left .backbtn{font-size:0;gap:0;padding:6px}
+  .tb-left .backbtn svg{width:20px;height:20px}
+}
