@@ -106,3 +106,11 @@ async def test_schema_failure_is_retried_and_named_without_content():
     with pytest.raises(LLMError) as e:
         await client(Seen(bad_schema(), bad_schema()), ["k"]).complete_json("s", "u", Out, "t")
     assert "json_validate_failed" in str(e.value) and "PROMPT" not in str(e.value)
+
+
+def test_bad_retry_after_values_fall_back_to_the_default():
+    from server.llm.keys import retry_after
+
+    assert retry_after({"retry-after": "7"}) == 7.0
+    for raw in ("nan", "inf", "soon"):
+        assert retry_after({"retry-after": raw}) is None
