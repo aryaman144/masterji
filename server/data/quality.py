@@ -1,0 +1,523 @@
+"""Cheap, explainable text-quality score for Indic (Brahmic-script) PDF text, plus simple repairs.
+
+Why: NCERT Hindi PDFs (InDesign, Kokila CID fonts) extract with broken clusters. Seen on jhsc105
+(Class 10 Hindi Science ch 5) on 28 Nov 2026:
+  pdftotext   good letters, but stray spaces before signs ("अणुओ ं"), after e/ai matras ("कै से"),
+              and the u-matra shifted one letter right ("अनरु क्षण" for अनुरक्षण), sometimes across a newline
+  PyMuPDF     no stray spaces, but half-forms lost ("कया" for क्या, "अनय" for अन्य) and प doubled ("पपौधों")
+  pdfplumber  letters mis-mapped ("यनि" for यदि, "नक" for कि) and matras detached ("ह ैं")
+Many of these are still well-formed strings, so the score has two parts:
+
+  structure   share of words that pass a syllable-structure check (no sign at word start, no impossible
+              sign sequences, every word = valid akshara sequence). Works for any Brahmic script by folding
+              to Devanagari (the Unicode blocks share one layout).
+  vocabulary  (Hindi only) share of words found in a list of ~170 very common Hindi words (है, में, क्या, अन्य,
+              कि, पर...). Clean NCERT Hindi prose sits around 0.35-0.45; broken extraction drops sharply because
+              the commonest words are the ones that break.
+  bad chars   U+FFFD, control characters, private-use-area glyphs and "(cid:N)" per 1,000 characters.
+
+  conjunct    (Hindi only) hits on common words WITH a conjunct (क्या, अन्य, द्वारा, क्योंकि ...) per hit on
+              common words without one (है, में, के ...). Lost half-forms show up here first.
+
+  score = 100 * structure_ok * min(1, vocab_coverage / VOCAB_REF) * sqrt(min(1, conjunct_ratio / CONJ_REF))
+          - 2 * bad_chars_per_1k                                                          (clipped 0..100)
+  verdict: >= 95 good | 85-95 usable | < 85 poor (needs another extractor or OCR)
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections import Counter
+
+VOCAB_REF = 0.30
+
+BLOCKS = {
+    "devanagari": 0x0900,
+    "bengali": 0x0980,
+    "gurmukhi": 0x0A00,
+    "gujarati": 0x0A80,
+    "oriya": 0x0B00,
+    "tamil": 0x0B80,
+    "telugu": 0x0C00,
+    "kannada": 0x0C80,
+    "malayalam": 0x0D00,
+}
+
+
+def _cls(offsets: list[tuple[int, int]]) -> str:
+    parts = []
+    for base in BLOCKS.values():
+        for a, b in offsets:
+            parts.append(f"\\u{base + a:04X}-\\u{base + b:04X}" if a != b else f"\\u{base + a:04X}")
+    return "[" + "".join(parts) + "]"
+
+
+# Offsets within a block (Devanagari values shown)
+SIGN = _cls(
+    [(0x00, 0x03), (0x3A, 0x3C), (0x3E, 0x4F), (0x55, 0x57), (0x62, 0x63)]
+)  # dependent signs
+MATRA = _cls([(0x3A, 0x3B), (0x3E, 0x4C), (0x4E, 0x4F), (0x55, 0x57), (0x62, 0x63)])
+MOD = _cls([(0x00, 0x03)])  # candrabindu/anusvara/visarga
+CONS = _cls([(0x15, 0x39), (0x58, 0x5F), (0x78, 0x7F)])
+VOWEL = _cls([(0x04, 0x14), (0x60, 0x61), (0x72, 0x77)])
+INDIC = _cls(
+    [(0x00, 0x63), (0x66, 0x6F), (0x71, 0x7F)]
+)  # letters/signs/digits; not danda (0x64-65) or 0x70
+VIRAMA = _cls([(0x4D, 0x4D)])
+NUKTA = _cls([(0x3C, 0x3C)])
+UMATRA = _cls([(0x41, 0x42)])  # u, uu (below-base; the ones that drift)
+ZW = "‌‍"
+
+# Devanagari-folded classes for the structural checks
+_C, _N, _H = r"[क-हक़-य़ॸ-ॿ]", "़", "्"
+_M = r"[ऺऻा-ौॎॏॕ-ॗॢॣ]"
+_D = r"[ऀ-ः]"
+_V = r"[ऄ-औॠॡॲ-ॷ]"
+_AKSHARA = rf"(?:{_C}{_N}?{_H})*{_C}{_N}?(?:{_H}|{_M}{_D}?{_D}?|{_D}{_D}?)?"
+_WORD_OK = re.compile(rf"^(?:{_AKSHARA}|{_V}{_D}?{_D}?|ऽ|ॐ|[०-९])+$")
+_CHECKS = {
+    "sign_at_word_start": re.compile(rf"^(?:{_M}|{_D}|{_H}|{_N})"),
+    "two_vowel_signs": re.compile(rf"{_M}{_M}"),
+    "virama_then_sign": re.compile(rf"{_H}(?:{_M}|{_D}|{_H})"),
+    "modifier_then_vowel_sign": re.compile(rf"{_D}{_M}"),
+    "nukta_misplaced": re.compile(rf"(?:^|[^क-ह]){_N}"),
+    "vowel_sign_after_vowel": re.compile(rf"{_V}{_M}"),
+}
+
+FREQ_HI = set(  # noqa: C405
+    [
+        "है",
+        "हैं",
+        "में",
+        "की",
+        "के",
+        "का",
+        "को",
+        "से",
+        "और",
+        "कि",
+        "यह",
+        "वह",
+        "ये",
+        "वे",
+        "भी",
+        "तो",
+        "पर",
+        "एक",
+        "इस",
+        "उस",
+        "इन",
+        "उन",
+        "था",
+        "थी",
+        "थे",
+        "होता",
+        "होती",
+        "होते",
+        "हो",
+        "होगा",
+        "होगी",
+        "जाता",
+        "जाती",
+        "जाते",
+        "जा",
+        "किया",
+        "किए",
+        "गई",
+        "गया",
+        "गए",
+        "करते",
+        "करता",
+        "करती",
+        "करें",
+        "करना",
+        "कर",
+        "कहते",
+        "सकते",
+        "सकता",
+        "सकती",
+        "लिए",
+        "द्वारा",
+        "तथा",
+        "एवं",
+        "अथवा",
+        "या",
+        "नहीं",
+        "क्या",
+        "कैसे",
+        "क्यों",
+        "कब",
+        "कहाँ",
+        "जब",
+        "तब",
+        "यदि",
+        "अगर",
+        "लेकिन",
+        "परंतु",
+        "किंतु",
+        "क्योंकि",
+        "इसलिए",
+        "अतः",
+        "जो",
+        "जिस",
+        "जिसे",
+        "जिन",
+        "जिनमें",
+        "जिससे",
+        "उसके",
+        "उनके",
+        "इसके",
+        "इनके",
+        "इसकी",
+        "उसकी",
+        "उनकी",
+        "हमारे",
+        "हमारी",
+        "हम",
+        "आप",
+        "अपने",
+        "अपनी",
+        "अपना",
+        "सभी",
+        "कुछ",
+        "कई",
+        "अधिक",
+        "बहुत",
+        "सबसे",
+        "अन्य",
+        "प्रकार",
+        "रूप",
+        "समय",
+        "साथ",
+        "बाद",
+        "पहले",
+        "बीच",
+        "ओर",
+        "तरह",
+        "बारे",
+        "आदि",
+        "उदाहरण",
+        "चित्र",
+        "क्रियाकलाप",
+        "प्रश्न",
+        "अध्याय",
+        "भाग",
+        "कीजिए",
+        "दीजिए",
+        "लिखिए",
+        "बताइए",
+        "देखिए",
+        "समझ",
+        "प्राप्त",
+        "उपयोग",
+        "कारण",
+        "कार्य",
+        "प्रक्रिया",
+        "स्थिति",
+        "विभिन्न",
+        "महत्वपूर्ण",
+        "आवश्यक",
+        "सामान्य",
+        "संख्या",
+        "दो",
+        "तीन",
+        "चार",
+        "पाँच",
+        "वाले",
+        "वाली",
+        "वाला",
+        "दिया",
+        "दिखाई",
+        "देते",
+        "देता",
+        "देती",
+        "लेते",
+        "लेता",
+        "होने",
+        "करने",
+        "रहे",
+        "रहा",
+        "रही",
+        "होना",
+        "अब",
+        "फिर",
+        "केवल",
+        "ही",
+        "न",
+        "जैसे",
+        "इसे",
+        "उसे",
+        "उन्हें",
+        "इन्हें",
+        "हमें",
+        "किसी",
+        "जिसमें",
+        "इसमें",
+        "उसमें",
+        "इनमें",
+        "उनमें",
+        "प्रत्येक",
+        "दूसरे",
+        "दूसरी",
+        "पूर्व",
+        "अर्थात",
+        "जहाँ",
+        "वहाँ",
+        "यहाँ",
+        "सकें",
+        "चाहिए",
+        "होगा",
+        "कहा",
+        "गया",
+        "जाने",
+        "लगता",
+        "लगती",
+        "ऐसे",
+        "ऐसी",
+        "ऐसा",
+        "कम",
+        "सही",
+    ]
+)
+
+FREQ_CONJ = {w for w in FREQ_HI if "\u094d" in w}  # क्या अन्य द्वारा क्योंकि प्रकार ...
+FREQ_SIMPLE = FREQ_HI - FREQ_CONJ
+CONJ_REF = (
+    0.06  # conjunct-word hits per simple-word hit; repaired pdftotext of jhsc105 gives ~0.074
+)
+
+_TOKEN = re.compile(rf"(?:{INDIC}|[{ZW}])+")
+
+
+def fold(text: str) -> str:
+    out = []
+    for ch in text:
+        o = ord(ch)
+        if 0x0980 <= o < 0x0D80:
+            out.append(chr(0x0900 + (o - 0x0980) % 0x80))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def script_counts(text: str) -> Counter:
+    c: Counter = Counter()
+    for ch in text:
+        o = ord(ch)
+        if 0x0900 <= o < 0x0D80:
+            name = next(k for k, b in BLOCKS.items() if b <= o < b + 0x80)
+            c[name] += 1
+        elif ch.isascii() and ch.isalpha():
+            c["latin"] += 1
+    return c
+
+
+def dominant_script(text: str) -> str:
+    c = script_counts(text)
+    return c.most_common(1)[0][0] if c else "none"
+
+
+def bad_chars(text: str) -> dict:
+    fffd = text.count("�")
+    ctrl = sum(1 for ch in text if unicodedata.category(ch) == "Cc" and ch not in "\n\t\r\f")
+    pua = sum(1 for ch in text if 0xE000 <= ord(ch) <= 0xF8FF)
+    cid = len(re.findall(r"\(cid:\d+\)", text))
+    n = max(len(text), 1)
+    return {
+        "fffd": fffd,
+        "control": ctrl,
+        "pua": pua,
+        "cid": cid,
+        "per_1k": round(1000 * (fffd + ctrl + pua + cid) / n, 3),
+    }
+
+
+def indic_tokens(text: str) -> list[str]:
+    return [t for t in (_strip_zw(m.group()) for m in _TOKEN.finditer(text)) if t]
+
+
+def _strip_zw(t: str) -> str:
+    return t.replace("‌", "").replace("‍", "")
+
+
+def score_text(text: str, language_hint: str | None = None) -> dict:
+    """Quality report for one text. language_hint 'hi' turns on the Hindi vocabulary check."""
+    script = dominant_script(text)
+    bc = bad_chars(text)
+    res: dict = {"script": script, "chars": len(text), "bad_chars": bc}
+    if script in BLOCKS:
+        toks = [fold(t) for t in indic_tokens(text)]
+        n = len(toks)
+        cat: Counter = Counter()
+        bad_examples: list[str] = []
+        bad = 0
+        for t in toks:
+            hits = [k for k, rx in _CHECKS.items() if rx.search(t)]
+            if not hits and not _WORD_OK.match(t):
+                hits = ["not_valid_syllables"]
+            if hits:
+                bad += 1
+                cat.update(hits)
+                if len(bad_examples) < 12:
+                    bad_examples.append(t)
+        structure_ok = 1 - bad / n if n else 0.0
+        res.update(
+            indic_words=n,
+            bad_words=bad,
+            structure_ok=round(structure_ok, 4),
+            checks=dict(cat),
+            bad_examples=bad_examples,
+        )
+        hindi = script == "devanagari" and (language_hint in (None, "hi"))
+        if hindi and n:
+            cov = sum(1 for t in toks if t in FREQ_HI) / n
+            simple = sum(1 for t in toks if t in FREQ_SIMPLE)
+            conj = sum(1 for t in toks if t in FREQ_CONJ)
+            ratio = conj / simple if simple else 0.0
+            res["vocab_coverage"] = round(cov, 4)
+            res["conjunct_word_ratio"] = round(ratio, 4)
+            vf = min(1.0, cov / VOCAB_REF) * min(1.0, ratio / CONJ_REF) ** 0.5
+        else:
+            vf = 1.0
+        res["virama_before_space"] = len(re.findall(rf"{VIRAMA}[ \n]", text))
+        score = 100 * structure_ok * vf - 2 * bc["per_1k"]
+    else:
+        words = re.findall(r"\S+", text)
+        n = len(words) or 1
+        garbage = sum(
+            1
+            for w in words
+            if "�" in w
+            or "(cid:" in w
+            or re.search(r"([A-Za-z])\1{3,}", w)
+            or any(0xE000 <= ord(ch) <= 0xF8FF for ch in w)
+        )
+        res.update(words=len(words), garbage_words=garbage, structure_ok=round(1 - garbage / n, 4))
+        score = 100 * (1 - garbage / n) - 2 * bc["per_1k"]
+    score = max(0.0, min(100.0, score))
+    res["score"] = round(score, 1)
+    res["verdict"] = "good" if score >= 95 else "usable" if score >= 85 else "poor"
+    if res["chars"] < 200:
+        res["verdict"] = "empty-or-scanned"
+    return res
+
+
+# ----------------------------------------------------------------------------- repairs
+# New-NCF Hindi PDFs (e.g. Jigyasa) repeat every vowel sign and halant: "होोताा हैै" -> "होता है".
+# No Hindi word has two identical dependent signs in a row, so collapsing them is safe.
+_RX_DOUBLED_SIGN = re.compile(
+    r"([\u0901\u0902\u093c\u093e-\u094d\u0962\u0963])(?:[\u200c\u200d]?\1)+"
+)
+_RX_ZW_VIRAMA = re.compile(rf"({VIRAMA})[{ZW}]+")
+_RX_ZW_OTHER = re.compile(rf"(?<={INDIC})[{ZW}]+|[{ZW}]+(?={INDIC})")
+_RX_SPACE_SIGN = re.compile(rf"(?<={INDIC})(?:[ \t]+\n?|[ \t]*\n)[ \t]*(?={SIGN})")
+_RX_U_AFTER_VOWEL = re.compile(rf"({CONS}{NUKTA}?)({VOWEL}|{MATRA})({UMATRA})")
+_CLUSTER = rf"(?:{CONS}{NUKTA}?{VIRAMA})*{CONS}{NUKTA}?"
+# u-matra drifted past the next cluster (and maybe a modifier) and now sits before another vowel sign
+_RX_U_BEFORE_MATRA = re.compile(rf"({CONS}{NUKTA}?)({MOD}?)({_CLUSTER})({UMATRA})({MATRA})")
+_RX_MOD_UMATRA = re.compile(rf"({MOD})({UMATRA})")  # मँुह -> मुँह
+_RX_MOD_BEFORE_MATRA = re.compile(
+    rf"({CONS}{NUKTA}?|{VOWEL}|{MATRA})({_CLUSTER})({MOD})({MATRA})"
+)  # खडंित -> खंडित
+_RX_MOD_IN_CLUSTER = re.compile(rf"({CONS}{NUKTA}?)({MOD})({VIRAMA})")  # सशं्लेषण -> संश्लेषण
+_VOWEL_COMPOSE = {  # legacy two-part spellings -> single code points (encoding variants, not breakage)
+    "अॉ": "ऑ",
+    "अो": "ओ",
+    "अौ": "औ",
+    "अा": "आ",
+    "एे": "ऐ",
+    "अॅ": "ॲ",
+    "आे": "ओ",
+    "आै": "औ",
+    "ांे": "ों",
+    "ांै": "ौं",
+    "ाें": "ों",
+    "ाैं": "ौं",
+    "ाे": "ो",
+    "ाै": "ौ",
+}
+
+
+def repair_indic(text: str, use_lexicon: bool = True) -> tuple[str, dict]:
+    """Simple, conservative repairs for the known extraction faults. Returns (text, counts)."""
+    counts: Counter = Counter()
+
+    def sub(rx, repl, s, key):
+        new, n = rx.subn(repl, s)
+        counts[key] += n
+        return new
+
+    s = unicodedata.normalize("NFC", text)
+    s = sub(_RX_DOUBLED_SIGN, r"\1", s, "doubled_sign_collapsed")
+    s = sub(_RX_ZW_VIRAMA, r"\1", s, "zwj_after_virama_removed")
+    s = sub(_RX_ZW_OTHER, "", s, "zwj_removed")
+    s = sub(_RX_SPACE_SIGN, "", s, "space_before_sign_removed")
+    for a, b in _VOWEL_COMPOSE.items():
+        counts["vowel_composed"] += s.count(a)
+        s = s.replace(a, b)
+    for _ in range(3):
+        s2 = _RX_U_AFTER_VOWEL.sub(r"\1\3\2", s)
+        if s2 == s:
+            break
+        counts["u_matra_moved_back"] += sum(1 for _ in _RX_U_AFTER_VOWEL.finditer(s))
+        s = s2
+    s = sub(_RX_MOD_UMATRA, r"\2\1", s, "modifier_umatra_swapped")
+    s = sub(_RX_U_BEFORE_MATRA, r"\1\4\2\3\5", s, "u_matra_moved_before_cluster")
+    s = sub(_RX_MOD_BEFORE_MATRA, r"\1\3\2\4", s, "modifier_moved_before_cluster")
+    s = sub(_RX_MOD_IN_CLUSTER, r"\2\1\3", s, "modifier_moved_out_of_cluster")
+    if use_lexicon and dominant_script(s) == "devanagari":
+        s, c2 = _lexicon_pass(s)
+        counts.update(c2)
+    return s, {k: v for k, v in counts.items() if v}
+
+
+_CONS_D = {chr(c) for c in range(0x0915, 0x093A)} | {chr(c) for c in range(0x0958, 0x0960)}
+_TOKSPLIT = re.compile(r"([ऀ-ॿ]+)")
+
+
+def _lexicon_pass(s: str) -> tuple[str, Counter]:
+    """Join split words and move a drifted u-matra back, only when the result is a known word.
+
+    Known = the common-word list, or a word that occurs at least twice in this same document.
+    """
+    counts: Counter = Counter()
+    words = re.findall(r"[ऀ-ॿ]+", s)
+    freq = Counter(words)
+    lex = set(FREQ_HI) | {w for w, c in freq.items() if c >= 2 and _WORD_OK.match(w)}
+
+    def u_shift(w: str) -> list[str]:
+        out = []
+        for j in range(2, len(w)):
+            if w[j] in "ुू" and w[j - 1] in _CONS_D and w[j - 2] in _CONS_D:
+                out.append(w[: j - 1] + w[j] + w[j - 1] + w[j + 1 :])
+        return out
+
+    parts = _TOKSPLIT.split(s)  # odd indexes are Devanagari runs
+    i = 1
+    while i < len(parts):
+        w = parts[i]
+        if not w:
+            i += 2
+            continue
+        nxt = parts[i + 2] if i + 2 < len(parts) else None
+        gap = parts[i + 1] if i + 1 < len(parts) else ""
+        joinable = bool(nxt) and gap in (" ", "\n")
+        if w not in FREQ_HI:
+            done = False
+            for cand in u_shift(w):
+                if joinable and cand + nxt in lex:
+                    parts[i], parts[i + 1], parts[i + 2] = cand + nxt, "", ""
+                    counts["u_matra_shift_joined"] += 1
+                    done = True
+                    break
+                if cand in lex and freq.get(cand, 0) >= freq.get(w, 0):
+                    parts[i] = cand
+                    counts["u_matra_shift"] += 1
+                    done = True
+                    break
+            if not done and joinable and (w + nxt) in lex and w[-1] in "ेैोौ" and nxt not in ("।",):
+                parts[i], parts[i + 1], parts[i + 2] = w + nxt, "", ""
+                counts["split_word_joined"] += 1
+        i += 2
+    return "".join(parts), counts
