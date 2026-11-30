@@ -1,0 +1,6 @@
+# Caddy in front of the app on the Oracle VM (D66). HTTPS is required for the browser microphone.
+# SITE_ADDRESS comes from .env: a domain whose A record points at the VM, or <ip-with-dashes>.sslip.io.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}

@@ -1,0 +1,21 @@
+# Oracle VM overlay (D66): docker compose -f docker-compose.yml -f deploy/compose.vm.yml up -d --build
+# Relative paths resolve from the repo root (the first file's folder).
+services:
+  app:
+    ports: !reset []  # only Caddy is public
+    volumes: !override
+      - /opt/masterji/data:/data:Z  # engine DB and content.sqlite; :Z relabels for SELinux
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro,Z
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  caddy-data:
+  caddy-config:
