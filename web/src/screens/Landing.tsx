@@ -54,10 +54,10 @@ function SpeechRibbon({ onMic }: { onMic: () => void }) {
   };
   return (
     <div className="ribbon-wrap">
-      <svg className="ribbon" viewBox="0 0 1440 420" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <svg className="ribbon" viewBox="0 0 1440 320" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
         <defs>
-          <path id="mj-in" d="M -90 270 C 120 268 250 40 380 90 C 520 145 430 400 285 330 C 160 270 300 110 470 200 C 570 255 630 300 720 300" />
-          <path id="mj-out" d="M 720 300 C 900 300 1080 250 1260 190 C 1350 160 1420 140 1520 120" />
+          <path id="mj-in" d="M -90 175 C 110 172 240 10 360 50 C 490 95 420 300 285 250 C 160 205 300 80 470 140 C 570 175 630 190 720 190" />
+          <path id="mj-out" d="M 720 190 C 900 190 1080 150 1260 100 C 1350 75 1420 60 1520 45" />
         </defs>
         <text className="ribbon-in">
           <textPath ref={inRef} href="#mj-in">{RAW.repeat(4)}</textPath>
@@ -67,7 +67,7 @@ function SpeechRibbon({ onMic }: { onMic: () => void }) {
           <textPath ref={outRef} href="#mj-out">{ASKED.repeat(5)}</textPath>
         </text>
       </svg>
-      <div className="ribbon-mic" style={{ left: "50%", top: `${(300 / 420) * 100}%` }}>
+      <div className="ribbon-mic" style={{ left: "50%", top: `${(190 / 320) * 100}%` }}>
         <span key={`r${pop}`} className="ripple" />
         <span key={`q${pop}`} className="ripple r2" />
         <button key={`m${pop}`} className="lp-mic pop" onClick={press} aria-label="Hear a sample viva">
@@ -86,6 +86,7 @@ const BEATS = [
 
 function VivaShowcase() {
   const [i, setI] = useState(0);
+  const [tilt, setTilt] = useState<{ x: number; y: number } | null>(null);
   const [ref, seen] = useInView<HTMLDivElement>(0.3);
   useEffect(() => {
     if (!seen) return;
@@ -113,8 +114,17 @@ function VivaShowcase() {
             </li>
           ))}
         </ol>
-        <div className="stage3d">
-          <div className={`screen s-${beat}`}>
+        <div
+          className="stage3d"
+          onMouseMove={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            const x = (e.clientX - r.left) / r.width - 0.5;
+            const y = (e.clientY - r.top) / r.height - 0.5;
+            setTilt({ x: -y * 12, y: x * 16 });
+          }}
+          onMouseLeave={() => setTilt(null)}
+        >
+          <div className={`screen s-${beat} ${tilt ? "tilting" : ""}`} style={tilt ? { transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg) translateZ(20px)` } : undefined}>
             <div className="sc-top">
               <span>Section 2 of 5 · 5.3 Respiration</span>
               <span className="sc-meter">
@@ -158,9 +168,7 @@ function VivaShowcase() {
             <div className="sc-dock">
               <span className={`sc-mic m-${beat}`}>
                 {beat === "explain" ? (
-                  <span className="bars">
-                    <i /><i /><i /><i /><i />
-                  </span>
+                  <MjMark size="46%" color="#FFFFEB" live />
                 ) : beat === "ask" ? (
                   <span className="wave">
                     <i /><i /><i /><i /><i /><i />
@@ -295,29 +303,92 @@ function OwnWords() {
   );
 }
 
+type Piece = { x: number; y: number; vx: number; vy: number; rot: number; vr: number; w: number; h: number; c: string; t: number; round: boolean; wob: number };
+const CONFETTI_COLOURS = ["#FF6C4C", "#FFA946", "#F0D7FF", "#D9433B", "#FFFFEB", "#CEF5CA"];
+
 function Confetti() {
-  const [ref, seen] = useInView<HTMLDivElement>(0.4);
-  const bits = useRef(
-    Array.from({ length: 46 }, (_, n) => ({
-      x: Math.random() * 100,
-      y: Math.random() * 100,
-      r: Math.random() * 180,
-      d: Math.random() * 0.6,
-      c: ["#FF6C4C", "#FFA946", "#F0D7FF", "#D9433B", "#FFFFEB"][n % 5],
-      dot: n % 3 === 0,
-    })),
-  ).current;
+  const [ref, seen] = useInView<HTMLDivElement>(0.45);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const pieces = useRef<Piece[]>([]);
+  const raf = useRef(0);
+
+  const burst = () => {
+    const cv = canvas.current;
+    if (!cv) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const W = cv.clientWidth;
+    const H = cv.clientHeight;
+    const spawn = (x: number, y: number, angle: number, spread: number, n: number, speed: number) => {
+      for (let k = 0; k < n; k++) {
+        const a = angle + (Math.random() - 0.5) * spread;
+        const v = speed * (0.55 + Math.random() * 0.6);
+        const round = Math.random() < 0.28;
+        pieces.current.push({
+          x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+          rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.35,
+          w: round ? 9 : 7 + Math.random() * 6, h: round ? 9 : 14 + Math.random() * 10,
+          c: CONFETTI_COLOURS[(Math.random() * CONFETTI_COLOURS.length) | 0], t: 0, round, wob: Math.random() * 10,
+        });
+      }
+    };
+    const sp = Math.max(W, H) / 52;
+    spawn(0, H, -Math.PI / 3, 0.7, reduce ? 0 : 70, sp);
+    spawn(W, H, (-2 * Math.PI) / 3, 0.7, reduce ? 0 : 70, sp);
+    spawn(W / 2, H * 0.55, -Math.PI / 2, 2.6, reduce ? 0 : 60, sp * 0.8);
+    cancelAnimationFrame(raf.current);
+    const ctx = cv.getContext("2d")!;
+    const tick = () => {
+      const dpr = window.devicePixelRatio || 1;
+      if (cv.width !== cv.clientWidth * dpr) {
+        cv.width = cv.clientWidth * dpr;
+        cv.height = cv.clientHeight * dpr;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cv.clientWidth, cv.clientHeight);
+      pieces.current = pieces.current.filter((p) => p.t < 260 && p.y < cv.clientHeight + 40);
+      for (const p of pieces.current) {
+        p.t++;
+        p.vy += 0.32; // gravity
+        p.vx *= 0.985; // drag
+        p.vy *= 0.985;
+        p.wob += 0.12;
+        p.x += p.vx + Math.sin(p.wob) * 0.8;
+        p.y += p.vy;
+        p.rot += p.vr;
+        const fade = p.t > 200 ? 1 - (p.t - 200) / 60 : 1;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, fade);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.scale(1, Math.cos(p.wob)); // flutter: the piece flips as it falls
+        ctx.fillStyle = p.c;
+        if (p.round) {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.w / 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        }
+        ctx.restore();
+      }
+      if (pieces.current.length) raf.current = requestAnimationFrame(tick);
+    };
+    tick();
+  };
+
+  useEffect(() => {
+    if (seen) burst();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seen]);
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+
   return (
     <section className={`fixed-band ${seen ? "on" : ""}`} ref={ref}>
-      {bits.map((b, n) => (
-        <span
-          key={n}
-          className={`cf ${b.dot ? "dot" : ""}`}
-          style={{ left: `${b.x}%`, top: `${b.y}%`, background: b.c, ["--r" as string]: `${b.r}deg`, animationDelay: `${b.d}s` }}
-        />
-      ))}
+      <canvas ref={canvas} className="cf-canvas" aria-hidden="true" />
       <div className="fb-inner">
-        <span className="fb-pill">Fixed today</span>
+        <button className="fb-pill" onClick={burst} title="Celebrate again">
+          ✓ Fixed today
+        </button>
         <h2>
           Gap found. <em>Gap fixed.</em>
         </h2>
@@ -327,10 +398,43 @@ function Confetti() {
   );
 }
 
+const ORBIT = ["Life Processes", "जैव प्रक्रम", "Electricity", "सौर मंडल", "Fractions", "Our Environment", "भारत का संविधान", "Light", "Acids, Bases and Salts", "मध्यकालीन भारत"];
+
+function FinalCta({ onStart }: { onStart: () => void }) {
+  return (
+    <section className="lp-final">
+      <div className="final-stage">
+        {ORBIT.map((t, n) => (
+          <span key={t} className={`orbit-chip oc${n}`}>{t}</span>
+        ))}
+        <svg className="ring-text" viewBox="0 0 300 300" aria-hidden="true">
+          <defs>
+            <path id="mj-ring" d="M 150 150 m -118 0 a 118 118 0 1 1 236 0 a 118 118 0 1 1 -236 0" />
+          </defs>
+          <text>
+            <textPath href="#mj-ring">बोलो · explain · समझाओ · say it out loud · अपने शब्दों में · tap and talk · </textPath>
+          </text>
+        </svg>
+        <span className="final-ring r1" />
+        <span className="final-ring r2" />
+        <button className="lp-mic big" onClick={onStart} aria-label="Start your classroom">
+          <MjMark size="44%" color="#FFFFEB" live />
+        </button>
+      </div>
+      <h2>
+        Ready when <em>you are.</em>
+      </h2>
+      <p className="final-sub">Pick tonight's chapter and explain it out loud. It takes ten minutes.</p>
+      <button className="lp-cta" onClick={onStart}>Start your classroom</button>
+    </section>
+  );
+}
+
 export function Landing({ onStart, onSample }: Props) {
   const showRef = useRef<HTMLDivElement>(null);
   return (
     <div className="lp">
+      <div className="lp-rails" aria-hidden="true" />
       <nav className="lp-nav">
         <Wordmark size={28} />
         <span className="lp-links">
@@ -358,13 +462,17 @@ export function Landing({ onStart, onSample }: Props) {
 
       <SpeechRibbon onMic={() => showRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
 
+      <div className="lp-div"><span>How it works</span></div>
       <div ref={showRef}>
         <VivaShowcase />
       </div>
+      <div className="lp-div"><span>Every chapter</span></div>
       <Hub />
+      <div className="lp-div"><span>Your own words</span></div>
       <OwnWords />
       <Confetti />
 
+      <div className="lp-div"><span>For parents</span></div>
       <section className="lp-sec two" id="parents">
         <div className="parent-card">
           <div className="pc-top">For Aarav's parents</div>
@@ -379,6 +487,7 @@ export function Landing({ onStart, onSample }: Props) {
         </div>
       </section>
 
+      <div className="lp-div"><span>Built for India</span></div>
       <section className="lp-sec" id="india">
         <div className="lp-head">
           <h2>
@@ -402,15 +511,8 @@ export function Landing({ onStart, onSample }: Props) {
         <div className="pilot">First pilot: the NSS school run by BITS Pilani students, for children from nearby villages.</div>
       </section>
 
-      <section className="lp-final">
-        <button className="lp-mic big" onClick={onStart} aria-label="Start your classroom">
-          {MIC}
-        </button>
-        <h2>
-          Ready when <em>you are.</em>
-        </h2>
-        <button className="lp-cta" onClick={onStart}>Start your classroom</button>
-      </section>
+      <div className="lp-div"><span>Start</span></div>
+      <FinalCta onStart={onStart} />
 
       <footer className="lp-foot">
         <Wordmark size={22} />
