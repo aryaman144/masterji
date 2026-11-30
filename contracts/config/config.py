@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
     sarvam_api_key: str = ""  # set = live voice
+    sarvam_api_keys: str = ""  # key cycler: more Sarvam keys, comma-separated, merged in
     deepgram_api_key: str = ""  # set = Deepgram STT failover behind Sarvam
     voice_transport: Literal["realtime", "rest"] = "realtime"  # rest = the 6 pm fallback
     sarvam_stt_endpointing: Literal["manual", "vad"] = "manual"  # manual = taps end turns
@@ -40,9 +41,15 @@ class Settings(BaseSettings):
 
     @property
     def mode(self) -> Literal["live", "sample"]:
-        return "live" if self.sarvam_api_key else "sample"
+        return "live" if self.sarvam_keys else "sample"
 
     @property
     def llm_keys(self) -> list[str]:
         keys = (k.strip() for k in [self.llm_api_key, *self.llm_api_keys.split(",")])
         return list(dict.fromkeys(k for k in keys if k))
+
+    @property
+    def sarvam_keys(self) -> list[str]:
+        """Every Sarvam key: SARVAM_API_KEY and SARVAM_API_KEYS, both comma-separated."""
+        raw = f"{self.sarvam_api_key},{self.sarvam_api_keys}".split(",")
+        return list(dict.fromkeys(k.strip() for k in raw if k.strip()))

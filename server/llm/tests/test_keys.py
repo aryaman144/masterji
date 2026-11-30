@@ -114,3 +114,25 @@ def test_bad_retry_after_values_fall_back_to_the_default():
     assert retry_after({"retry-after": "7"}) == 7.0
     for raw in ("nan", "inf", "soon"):
         assert retry_after({"retry-after": raw}) is None
+
+
+def test_sarvam_keys_merge_both_names_and_split_commas(monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "a, b")
+    monkeypatch.setenv("SARVAM_API_KEYS", "b,c")
+    s = Settings()
+    assert s.sarvam_keys == ["a", "b", "c"] and s.mode == "live"
+
+
+def test_each_session_takes_the_next_sarvam_key(monkeypatch):
+    from server.voice.router import with_sarvam_key
+
+    monkeypatch.setenv("SARVAM_API_KEY", "a,b,c")
+    picked = [with_sarvam_key(Settings()).sarvam_api_key for _ in range(4)]
+    assert picked[3] == picked[0] and sorted(picked[:3]) == ["a", "b", "c"]
+
+
+def test_one_sarvam_key_is_unchanged(monkeypatch):
+    from server.voice.router import with_sarvam_key
+
+    monkeypatch.setenv("SARVAM_API_KEY", "only")
+    assert with_sarvam_key(Settings()).sarvam_api_key == "only"

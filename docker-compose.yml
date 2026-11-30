@@ -10,6 +10,7 @@ services:
       - "${PORT:-3000}:3000"
     environment:
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_API_KEYS: ${SARVAM_API_KEYS:-}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
       VOICE_TRANSPORT: ${VOICE_TRANSPORT:-realtime}
       SARVAM_STT_ENDPOINTING: ${SARVAM_STT_ENDPOINTING:-manual}

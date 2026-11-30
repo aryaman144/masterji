@@ -1,11 +1,13 @@
 """HTTP/WebSocket routes for server.voice. Registered once in server/app.py; add routes here only."""
 
 import asyncio
+import itertools
 import uuid
 from pathlib import Path
 
 import aiohttp
 from fastapi import APIRouter, WebSocket
+from loguru import logger
 from pipecat.workers.runner import WorkerRunner
 from pydantic import ValidationError
 
@@ -45,6 +47,19 @@ def pool_for(settings: Settings) -> KeyPool:
     if keys not in _POOLS:
         _POOLS[keys] = KeyPool(list(keys))
     return _POOLS[keys]
+
+
+_SARVAM_TURN = itertools.count()
+
+
+def with_sarvam_key(settings: Settings) -> Settings:
+    """Sarvam key cycler: each session takes the next key, used for its STT and TTS alike."""
+    keys = settings.sarvam_keys
+    if not keys:
+        return settings
+    i = next(_SARVAM_TURN) % len(keys)
+    logger.info(f"sarvam key {i + 1} of {len(keys)}")
+    return settings.model_copy(update={"sarvam_api_key": keys[i]})
 
 
 def make_judge(settings: Settings):
@@ -124,7 +139,7 @@ async def voice_ws(ws: WebSocket):
         await ws.close(code=1008)
         return
     await ws.accept()
-    settings = Settings()
+    settings = with_sarvam_key(Settings())
     store = store_for(settings.database_path)
     judge, opener_writer, reteach_writer, clients = make_judge(settings)
     try:
