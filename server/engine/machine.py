@@ -16,6 +16,8 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
+from loguru import logger
+
 from contracts.verdict.verdict import (
     IDEA_STATE_RANK,
     SHOWN,
@@ -29,6 +31,7 @@ from server.engine.types_provisional import Section, VivaPack
 
 MAX_FOLLOWUPS = 2  # per section (D31)
 MAX_QUESTION_CHARS = 200
+MAX_RETEACH_CHARS = 600  # D64: AI re-teach, asked for at most 350 characters
 MAX_MISSING_CHARS = 120  # D47
 # Word overlap at which a question counts as a repeat. Tuned on live gpt-oss-120b questions
 # (30 Nov): a rewording scored 0.62, distinct questions 0.25 to 0.42.
@@ -160,6 +163,7 @@ class VivaMachine:
         self._qa: dict[str, list[list[str]]] = {}  # per section: [question, answer] pairs
         self._question = ""  # the question the student is answering now
         self._openers: dict[str, str] = {}  # AI-written openers that passed the checks (D33)
+        self._reteach: dict[str, str] = {}  # AI-written re-teach in the talk language (D64)
 
     # ---- helpers -------------------------------------------------------------------
     @property
@@ -267,6 +271,26 @@ class VivaMachine:
             self._openers[section_id] = q
         return ok
 
+    # ---- AI-written re-teach (D64, D64a: prefetched once the first gap is known) ----------
+    def upcoming_reteach(self) -> Section | None:
+        """The section the end-of-session re-teach will cover (the first gap), while it is
+        still ahead."""
+        if self.phase in ("check", "done"):
+            return None
+        gaps = self._gaps()
+        return gaps[0] if gaps else None
+
+    def offer_reteach(self, section_id: str, text: str | None) -> bool:
+        t = (text or "").strip()
+        ok = (
+            section_id in self._sections
+            and 0 < len(t) <= MAX_RETEACH_CHARS
+            and (self.language != "hi" or re.search(r"[\u0900-\u097F]", t) is not None)
+        )
+        if ok:
+            self._reteach[section_id] = t
+        return ok
+
     def _open_section(self, index: int, lead: str = "") -> list[Action]:
         self.section_index = index
         self.section_followups = 0
@@ -298,11 +322,18 @@ class VivaMachine:
             self.phase = "done"
             line = self._line("all_covered") if not self.capped else self._line("closing")
             return [self._say(line, "closing"), Finish(dict(self.statuses))]
+        body = self._reteach.get(gaps[0].id) or gaps[0].reteach
+        if not body:
+            # D64: no re-teach in the talk language (AI failed, Hindi book text). The gaps are
+            # still saved and shown in the report; nothing is read aloud in the wrong language.
+            self.phase = "done"
+            out: list[Action] = [SaveGap(s.id, False) for s in gaps]
+            return out + [self._say(self._line("closing"), "closing"), Finish(dict(self.statuses))]
         self.gap = gaps[0]
         self.phase = "check"
         self._ask_question(self.gap.check_question)
         intro = self._line("reteach", section=self.gap.title)
-        text = f"{intro} {self.gap.reteach} {self.gap.check_question}"
+        text = f"{intro} {body} {self.gap.check_question}"
         return [self._say(text, "reteach"), Listen()]
 
     def _finish_check(self, fixed: bool) -> list[Action]:
@@ -372,6 +403,10 @@ class VivaMachine:
             return actions + self._end_section(shown=True)
         if self._valid_follow_up(result.follow_up, section):
             return actions + self._follow_up(result.follow_up.question.strip())
+        if result.follow_up is not None:
+            q = result.follow_up.question.strip()
+            why = "repeat" if self._is_duplicate(q) else f"{len(q)} chars or wrong target"
+            logger.info(f"judge follow-up rejected ({why}); the pack's is used")
         if self.section_followups < MAX_FOLLOWUPS:
             q = self._pack_follow_up(section)
             if q is not None:
@@ -407,6 +442,7 @@ class VivaMachine:
             "qa": {k: [list(p) for p in v] for k, v in self._qa.items()},
             "question": self._question,
             "openers": dict(self._openers),
+            "reteach": dict(self._reteach),
         }
 
     @classmethod
@@ -437,6 +473,7 @@ class VivaMachine:
         m._qa = {k: [list(p) for p in v] for k, v in snap.get("qa", {}).items()}
         m._question = snap.get("question", "")
         m._openers = dict(snap.get("openers", {}))
+        m._reteach = dict(snap.get("reteach", {}))
         return m
 
     @property

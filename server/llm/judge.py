@@ -25,6 +25,11 @@ from server.llm.quote import quote_in_turn
 PROMPTS = Path(__file__).parent / "prompts"
 JUDGE_SYSTEM = (PROMPTS / "judge.md").read_text(encoding="utf-8")
 OPENER_SYSTEM = (PROMPTS / "opener.md").read_text(encoding="utf-8")
+TERMS_SYSTEM = (PROMPTS / "terms.md").read_text(encoding="utf-8")
+RETEACH_SYSTEM = (PROMPTS / "reteach.md").read_text(encoding="utf-8")
+MAX_RETEACH_CHARS = 600  # the prompt asks for 350; spoken, 600 is about 30 seconds
+TERMS_TEXT_CHARS = 500  # per unit: the 8K-tokens-a-minute limit (D59) caps the whole call
+TERMS_DEFINITIONS = 3
 
 
 class JudgeOut(BaseModel):
@@ -125,3 +130,64 @@ class OpenerWriter:
         except LLMError:
             return None
         return out.question.strip() or None
+
+
+class SectionTerms(BaseModel):
+    number: str
+    terms: list[str]
+
+
+class TermsOut(BaseModel):
+    sections: list[SectionTerms]
+
+
+class TermsWriter:
+    """One call per chapter (D63): STT keyterms plus NCERT Hindi terms for the judge prompt.
+    The caller caches the result in the engine DB. `definitions` maps a unit number to the
+    book's own definition sentences (content DB items), sent as hints."""
+
+    def __init__(self, llm: LLM):
+        self.llm = llm
+
+    async def __call__(
+        self, pack, definitions: dict[str, list[str]]
+    ) -> dict[str, list[str]] | None:
+        units: dict[str, list] = {}
+        for s in pack.sections:  # split parts ("5.3 (2)") belong to their unit
+            units.setdefault(s.number.split(" (", 1)[0], []).append(s)
+        blocks = []
+        for number, parts in units.items():
+            text = " ".join(" ".join(p.text.split()) for p in parts)[:TERMS_TEXT_CHARS]
+            defs = "".join(
+                f"\n- {d[:200]}" for d in definitions.get(number, [])[:TERMS_DEFINITIONS]
+            )
+            blocks.append(
+                f'Section {number}: {parts[0].title}\n"""\n{text}\n"""'
+                + (f"\nDefinitions in this section:{defs}" if defs else "")
+            )
+        user = f"Chapter: {pack.title}\n\n" + "\n\n".join(blocks)
+        try:
+            out = await self.llm.complete_json(TERMS_SYSTEM, user, TermsOut, "terms")
+        except LLMError:
+            return None
+        return {s.number: s.terms for s in out.sections}
+
+
+class ReteachOut(BaseModel):
+    text: str
+
+
+class ReteachWriter:
+    """Writes the end-of-session re-teach in the talk language, prefetched (D64, D64a)."""
+
+    def __init__(self, llm: LLM):
+        self.llm = llm
+
+    async def __call__(self, chapter_title: str, s: Section, language: str) -> str | None:
+        user = topic_block(chapter_title, s) + f"\nTalk language: {language}\n"
+        try:
+            out = await self.llm.complete_json(RETEACH_SYSTEM, user, ReteachOut, "reteach")
+        except LLMError:
+            return None
+        text = out.text.strip()
+        return text if 0 < len(text) <= MAX_RETEACH_CHARS else None

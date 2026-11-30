@@ -35,6 +35,24 @@ class GapStore:
             " speaker TEXT, text TEXT, reason TEXT, repair TEXT, generation_id INTEGER,"
             " partial INTEGER, created_at REAL, PRIMARY KEY (session_id, turn_id))"
         )
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS engine_terms (chapter_id TEXT PRIMARY KEY, terms TEXT,"
+            " created_at REAL)"
+        )
+
+    # ---- chapter terms, written once per chapter by the LLM (D63) -------------------------
+    def get_terms(self, chapter_id: str) -> dict | None:
+        row = self._db.execute(
+            "SELECT terms FROM engine_terms WHERE chapter_id = ?", (chapter_id,)
+        ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save_terms(self, chapter_id: str, terms: dict) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT OR REPLACE INTO engine_terms VALUES (?, ?, ?)",
+                (chapter_id, json.dumps(terms, ensure_ascii=False), time.time()),
+            )
 
     def save(
         self, student_id: str, chapter_id: str, idea_id: str, fixed: bool, session_id: str

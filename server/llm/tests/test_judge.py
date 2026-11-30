@@ -202,3 +202,73 @@ async def test_machine_uses_valid_ai_opener_and_rejects_bad_ones():
     assert m.offer_opener(S0.id, "पौधे भोजन कैसे बनाते हैं, अपने शब्दों में बताओ?")
     actions = await m.on_turn("haan")
     assert "अपने शब्दों में बताओ" in actions[0].text and m.upcoming_section() is S1
+
+
+# ---- Task 9: terms (D63) and re-teach (D64) writers -------------------------------------------
+from server.llm.judge import ReteachWriter, TermsOut, TermsWriter
+
+
+def recorded(*bodies) -> GroqClient:
+    responses = [
+        b
+        if isinstance(b, httpx.Response)
+        else httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(b)}}]})
+        for b in bodies
+    ]
+    return GroqClient("k", "m", transport=httpx.MockTransport(Recorder(*responses)))
+
+
+def test_strict_schema_nested_objects():
+    s = strict_schema(TermsOut)
+    inner = s["properties"]["sections"]["items"]
+    assert s["additionalProperties"] is False and inner["additionalProperties"] is False
+    assert inner["required"] == ["number", "terms"] and "$defs" not in s
+
+
+async def test_terms_writer_maps_units_and_sends_definitions():
+    rec = Recorder(
+        httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "sections": [
+                                        {
+                                            "number": "5.2.1",
+                                            "terms": ["photosynthesis", "प्रकाश संश्लेषण"],
+                                        }
+                                    ]
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+    )
+    writer = TermsWriter(GroqClient("k", "m", transport=httpx.MockTransport(rec)))
+    out = await writer(
+        PACK, {"5.2.1": ["Photosynthesis is the process by which plants make food."]}
+    )
+    assert out == {"5.2.1": ["photosynthesis", "प्रकाश संश्लेषण"]}
+    user = rec.requests[0]["messages"][1]["content"]
+    assert "Photosynthesis is the process" in user and len(user) < 9000
+
+
+async def test_terms_writer_failure_is_none():
+    assert await TermsWriter(recorded(httpx.Response(500), httpx.Response(500)))(PACK, {}) is None
+
+
+async def test_reteach_writer_returns_text_or_none():
+    ok = "पौधे पर्णहरित की मदद से सूर्य के प्रकाश से भोजन बनाते हैं।"
+    assert await ReteachWriter(recorded({"text": ok}))(PACK.title, S0, "hi") == ok
+    assert await ReteachWriter(recorded({"text": "क" * 601}))(PACK.title, S0, "hi") is None
+    assert (
+        await ReteachWriter(recorded(httpx.Response(500), httpx.Response(500)))(
+            PACK.title, S0, "hi"
+        )
+        is None
+    )

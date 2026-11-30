@@ -106,3 +106,12 @@ def test_finish_writes_session_record_then_report_ready(client):
     assert student == SAMPLE_SCRIPT
     assert rec.transcript[0].speaker == "examiner" and rec.transcript[-1].reason == "closing"
     assert store_for(":memory:").session_status(sid) == "finished"
+
+
+def test_terms_cache_round_trip(tmp_path):
+    from server.engine.store import GapStore
+
+    store = GapStore(str(tmp_path / "e.sqlite"))
+    assert store.get_terms("ncert:jesc105") is None
+    store.save_terms("ncert:jesc105", {"5.2.1": ["photosynthesis", "प्रकाश संश्लेषण"]})
+    assert store.get_terms("ncert:jesc105") == {"5.2.1": ["photosynthesis", "प्रकाश संश्लेषण"]}

@@ -24,23 +24,30 @@ RETRY_STATUS = {408, 429, 500, 502, 503, 504}
 MIN_RETRY_SECS = 0.8  # don't start a second attempt with less time than this left
 
 
+def _strict(node: dict, defs: dict) -> dict:
+    if "$ref" in node:
+        node = defs[node["$ref"].split("/")[-1]]
+    node = {k: v for k, v in node.items() if k not in ("title", "default", "$defs")}
+    if "anyOf" in node:
+        node["type"] = [s.get("type") for s in node.pop("anyOf")]
+    if node.get("type") == "object":
+        props = {k: _strict(v, defs) for k, v in node["properties"].items()}
+        return {
+            "type": "object",
+            "properties": props,
+            "required": list(props),
+            "additionalProperties": False,
+        }
+    if node.get("type") == "array":
+        node["items"] = _strict(node["items"], defs)
+    return node
+
+
 def strict_schema(model: type[BaseModel]) -> dict:
-    """Pydantic schema reshaped for strict mode: every property required, no extra
-    properties, nullable fields as ["type", "null"], no titles or defaults."""
+    """Pydantic schema reshaped for strict mode at every level: all properties required, no
+    extra properties, nullable fields as ["type", "null"], $refs inlined, no titles or defaults."""
     raw = model.model_json_schema()
-    props = {}
-    for name, spec in raw["properties"].items():
-        spec = {k: v for k, v in spec.items() if k not in ("title", "default")}
-        if "anyOf" in spec:
-            types = [s.get("type") for s in spec.pop("anyOf")]
-            spec["type"] = types
-        props[name] = spec
-    return {
-        "type": "object",
-        "properties": props,
-        "required": list(props),
-        "additionalProperties": False,
-    }
+    return _strict(raw, raw.get("$defs", {}))
 
 
 class GroqClient:

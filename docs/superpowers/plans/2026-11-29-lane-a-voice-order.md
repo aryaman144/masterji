@@ -2518,7 +2518,7 @@ class LLM(Protocol):
   - `VivaMachine.upcoming_reteach() -> Section | None` and `VivaMachine.offer_reteach(section_id, text) -> bool`
   - Error event code `chapter_not_ready`.
 
-- [ ] **Step 1: Write the failing adapter tests** in `server/engine/tests/test_pack.py`. The tiny content DB is built through Rushil's own write API, the way his `test_store.py` does it:
+- [x] **Step 1: Write the failing adapter tests** in `server/engine/tests/test_pack.py`. The tiny content DB is built through Rushil's own write API, the way his `test_store.py` does it:
 
 ```python
 """Task 9 adapter: content DB rows -> VivaPack (D61, D62). Temp DBs only."""
@@ -2606,7 +2606,7 @@ def test_with_terms_sets_section_terms_and_chapter_keyterms(tmp_path):
     assert pack.keyterms == ["photosynthesis", "प्रकाश संश्लेषण"]
 ```
 
-- [ ] **Step 2: Write `server/engine/pack.py`** and make Step 1 pass:
+- [x] **Step 2: Write `server/engine/pack.py`** and make Step 1 pass:
 
 ```python
 """Pack loader (Task 9; D61, D62). Owner: Aryaman.
@@ -2709,7 +2709,7 @@ def with_terms(pack: VivaPack, terms: dict[str, list[str]]) -> VivaPack:
 
 Run: `uv run pytest server/engine/tests/test_pack.py -q`. Expected: 6 passed.
 
-- [ ] **Step 3: Terms (D63): writer, cache, tests.**
+- [x] **Step 3: Terms (D63): writer, cache, tests.**
   - **Prompt.** Write `server/llm/prompts/terms.md`:
 
 ```text
@@ -2805,7 +2805,7 @@ def strict_schema(model: type[BaseModel]) -> dict:
   - **Store test.** Add `server/engine/tests/test_persistence.py::test_terms_cache_round_trip`.
   - **Run.** `uv run pytest server/llm server/engine -q`. Expected: all pass.
 
-- [ ] **Step 4: Re-teach writer (D64).**
+- [x] **Step 4: Re-teach writer (D64).**
   - **Prompt.** Write `server/llm/prompts/reteach.md`:
 
 ```text
@@ -2842,7 +2842,7 @@ class ReteachWriter:
   - **Tests.** Append to `server/llm/tests/test_judge.py`:
     - `test_reteach_writer_returns_text_or_none`: one recorded success, one over-long text giving `None`, and two 500s giving `None`.
 
-- [ ] **Step 5: The machine takes an AI re-teach, or skips the re-teach (D64).**
+- [x] **Step 5: The machine takes an AI re-teach, or skips the re-teach (D64).**
   - **Failing tests first.** Write `server/engine/tests/test_reteach.py`:
 
 ```python
@@ -2923,7 +2923,7 @@ async def test_no_text_means_no_reteach_but_gaps_saved():
   - **Pipeline.** Pass `reteach_writer` through `server/voice/pipeline.py::build_worker`.
   - **Run.** `uv run pytest -q`. Expected: all pass, including the Task 3c suite (the sample pack still has its own re-teach text).
 
-- [ ] **Step 6: Router: load the real pack, attach terms, refuse chapters that aren't ready (D63, D65).** In `server/voice/router.py`:
+- [x] **Step 6: Router: load the real pack, attach terms, refuse chapters that aren't ready (D63, D65).** In `server/voice/router.py`:
 
 ```python
 from server.engine.pack import load_pack, with_terms
@@ -2970,7 +2970,7 @@ async def resolve_pack(settings: Settings, params: SessionParams, store: GapStor
 
   Run `uv run pytest -q`. Expected: all pass. Then `bash scripts/gate.sh`. Expected: `GATE PASS` (keyless means sample mode, so nothing changes in the gate).
 
-- [ ] **Step 7: Real-DB check (needs the VM copy from Task 9b Step 0).** Write `scripts/pack_check.py`:
+- [x] **Step 7: Real-DB check (needs the VM copy from Task 9b Step 0).** Write `scripts/pack_check.py`:
   - for every `ready` chapter in `var/content.sqlite`, it runs `load_pack(chapter_id, "hi")` and `load_pack(chapter_id, "en")`;
   - it prints the number of sections, the number of book questions used, empty-title sections, sections with text under 200 characters, and sections whose fallback opener is over 200 characters (`MAX_QUESTION_CHARS`).
 
@@ -2978,7 +2978,7 @@ async def resolve_pack(settings: Settings, params: SessionParams, store: GapStor
   - **Pass bar:** every ready chapter loads in both languages, and no opener is over 200 characters.
   - **If something fails:** anything else found goes to Rushil as a data issue, not patched in the engine.
 
-- [ ] **Step 8: Live check on real chapters (about 10 min, Sarvam and Groq).**
+- [x] **Step 8: Live check on real chapters (about 10 min, Sarvam and Groq).**
   - Run `scripts/live_run.sh` with `ws_client --chapter <id> --turns 6` on 3 chapters:
     - Class 10 Science English-medium, talk `hi`;
     - the same chapter with talk `en`;
@@ -2990,7 +2990,15 @@ async def resolve_pack(settings: Settings, params: SessionParams, store: GapStor
     - the first-session wait for terms.
   - Then re-run Task 7 with the real judge on one real chapter: this is the G3 latency check.
 
-- [ ] **Step 9: Commit.** Update the plan with the measured results, then:
+> **Done 30 Nov, measured:**
+> - `pack_check.py`: all 1,383 ready chapters load in both talk languages; 0 openers over 200 chars (first run had 529: PDF-debris titles up to 100+ chars and long book questions; fixed by a spoken title cut at 80 chars and dropping book questions over 200). Sections per chapter: min 1, median 12, max 52; 11,494 split parts, 5,669 whole units.
+> - Terms on the judge client (reasoning low): 3.5 s, 72 terms for `jesc105` (medium took 4.3 s). The 3 s wait can miss on a chapter's first session; the call keeps running and is cached for the next one.
+> - Sarvam rejects keyterms containing commas or semicolons ("Send each keyterm as a separate array item") and the STT fails over to Deepgram. Groq returned "जैव प्रक्रम, Biological process" pairs for a Hindi book; `with_terms` now splits on `,` and `;`.
+> - Hindi-book exercises showed glyph damage when read aloud ("मापदडं", "करें गे"); D64a now also covers the book's own questions (Hindi books use templates and AI openers only).
+> - Re-teach: medium reasoning wrote 505 chars against a 450 cap; prompt now asks for 350, cap 600. Low reasoning gives 414 chars in 1.6 s.
+> - Live runs (Sarvam + Groq, Mac to Mumbai): `jesc105` Hindi talk first audio median 1,503 ms, `jhsc105` 1,742 to 1,984 ms. Judge follow-ups rejected as repeats are now logged; the pack's follow-up stands in.
+
+- [x] **Step 9: Commit.** Update the plan with the measured results, then:
 
 ```bash
 git add server/engine/pack.py server/engine/tests/test_pack.py server/engine/tests/test_reteach.py server/llm server/engine/store.py server/engine/machine.py server/engine/processor.py server/voice/router.py server/voice/pipeline.py server/engine/types_provisional.py tests/test_contracts_lane_a.py scripts/pack_check.py docs/superpowers/plans/2026-11-29-lane-a-voice-order.md

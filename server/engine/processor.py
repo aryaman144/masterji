@@ -64,6 +64,8 @@ from server.voice.state import EXAMINER, SessionState, state_event
 
 # (chapter_title, section, questions asked so far, talk language) -> question or None (D33)
 OpenerWriter = Callable[..., Awaitable[str | None]]
+# (chapter_title, section, talk language) -> re-teach text or None (D64)
+ReteachWriter = Callable[..., Awaitable[str | None]]
 
 STT_FLUSH_SECS = 1.2  # after the tap: wait this long at most for the STT's first final
 STT_SETTLE_SECS = 0.15  # after a post-tap final: finalize once the STT is quiet this long
@@ -87,6 +89,7 @@ class EngineProcessor(FrameProcessor):
         snapshot: tuple[dict, str] | None = None,
         session_cap_secs: float = 3600.0,
         opener_writer: OpenerWriter | None = None,
+        reteach_writer: ReteachWriter | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -111,6 +114,7 @@ class EngineProcessor(FrameProcessor):
             self.machine = VivaMachine(pack, judge, params.talk_language, explain_max_secs)
         self._cap_secs = session_cap_secs
         self._opener_writer = opener_writer
+        self._reteach_writer = reteach_writer
         self._opener_tasks: dict[str, asyncio.Task] = {}
         self._gap: SaveGap | None = None
         self._gap_ids: list[str] = []
@@ -210,6 +214,7 @@ class EngineProcessor(FrameProcessor):
         if self._s.floor != "done":
             self._snapshot()
             self._prefetch_opener()
+            self._prefetch_reteach()
 
     # ---- AI-written openers, prefetched while the student talks (D33, D39) ----------
     def _prefetch_opener(self) -> None:
@@ -224,6 +229,20 @@ class EngineProcessor(FrameProcessor):
         text = await self._opener_writer(m.pack.title, section, m.asked_questions, m.language)
         if not m.offer_opener(section.id, text):
             logger.info(f"opener for {section.id} rejected; the pack opener is used")
+
+    # ---- AI-written re-teach, prefetched once the first gap is known (D64) -------------
+    def _prefetch_reteach(self) -> None:
+        s = self.machine.upcoming_reteach()
+        key = f"reteach:{s.id}" if s else ""
+        if self._reteach_writer is None or s is None or key in self._opener_tasks:
+            return
+        self._opener_tasks[key] = asyncio.create_task(self._write_reteach(s))
+
+    async def _write_reteach(self, section) -> None:
+        m = self.machine
+        text = await self._reteach_writer(m.pack.title, section, m.language)
+        if not m.offer_reteach(section.id, text):
+            logger.info(f"re-teach for {section.id} not available; pack text or none is used")
 
     def _sync(self) -> None:
         m = self.machine
