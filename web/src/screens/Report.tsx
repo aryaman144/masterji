@@ -1,7 +1,9 @@
-import { fmt } from "../components/Mic";
-import type { VivaState } from "../mock/engine";
+import { useState } from "react";
+import type { IdeaResult, VivaState } from "../mock/engine";
 import type { Chapter } from "../content/lifeProcesses";
 import { speak, type TalkLanguage } from "../mock/speech";
+import { fmt } from "../components/Mic";
+import { MjMark } from "../components/MjMark";
 
 interface Props {
   s: VivaState;
@@ -12,84 +14,142 @@ interface Props {
   onHome: () => void;
 }
 
+const STATE_LABEL: Record<string, string> = {
+  explained_alone: "Explained alone",
+  after_hint: "After a hint",
+  not_shown: "To revisit",
+  not_assessed: "Not asked",
+};
+
 export function Report({ s, chapter, name, talk, onHome }: Props) {
+  const [feedback, setFeedback] = useState<"yes" | "no" | null>(null);
   const all = Object.values(s.ideas);
-  const alone = all.filter((r) => r.state === "explained_alone");
-  const hint = all.filter((r) => r.state === "after_hint");
+  const alone = all.filter((r) => r.state === "explained_alone").length;
+  const hint = all.filter((r) => r.state === "after_hint").length;
   const gaps = all.filter((r) => r.state === "not_shown");
   const fixedId = s.gapFixed && s.reteach ? s.reteach.idea.id : null;
-  const gapList = [...(fixedId ? [s.ideas[fixedId]] : []), ...gaps].filter(Boolean);
-  const shownTopics = s.topics.filter((t) => all.some((r) => r.topicId === t.id && (r.state === "explained_alone" || r.state === "after_hint")));
-  const best = [...s.topics].sort((a, b) => score(b.id) - score(a.id))[0];
-  function score(tid: string) {
+  const shown = alone + hint;
+  const total = all.length;
+  const ratio = total ? shown / total : 0;
+  const stamp = ratio >= 0.85 ? "शाबाश!" : ratio >= 0.5 ? "Good work" : "Keep going";
+  const headline = ratio === 1 ? "every idea" : `${shown} of ${total} ideas`;
+  const scoreOf = (tid: string) => {
     const rs = all.filter((r) => r.topicId === tid);
     return rs.filter((r) => r.state === "explained_alone").length * 2 + rs.filter((r) => r.state === "after_hint").length;
-  }
+  };
+  const best = [...s.topics].sort((a, b) => scoreOf(b.id) - scoreOf(a.id))[0];
   const gapTopics = [...new Set(gaps.map((g) => s.topics.find((t) => t.id === g.topicId)?.title ?? ""))].filter(Boolean);
+  const n = s.topics.length;
   const note =
     talk === "english"
-      ? `${name} explained ${s.topics.length} topics of ${chapter.title} today. Strongest: ${best.title}. ${gapTopics.length ? `A little practice is left in ${gapTopics.join(" and ")}.` : "Nothing left to practise today."}`
-      : `${name} ने आज ${chapter.title} के ${s.topics.length} topics समझाए। सबसे अच्छा ${best.title} रहा। ${gapTopics.length ? `${gapTopics.join(" और ")} में थोड़ा practise बाक़ी है।` : "आज सब समझ आ गया।"}`;
+      ? `${name} explained ${n} ${n === 1 ? "topic" : "topics"} of ${chapter.title} today. Strongest: ${best.title}. ${gapTopics.length ? `A little practice is left in ${gapTopics.join(" and ")}.` : "Nothing left to practise today."}`
+      : `${name} ने आज ${chapter.title} के ${n} ${n === 1 ? "topic" : "topics"} समझाए। सबसे अच्छा ${best.title} रहा। ${gapTopics.length ? `${gapTopics.join(" और ")} में थोड़ा practise बाक़ी है।` : "आज सब समझ आ गया।"}`;
+  const remark =
+    ratio >= 0.85
+      ? `${name}, you explained this chapter in your own words. Next time, try it without any hints.`
+      : ratio >= 0.5
+        ? `${name}, most of the ideas were there. Revisit the ones marked below and say them out loud once more.`
+        : `${name}, a good start. Read the marked ideas again tonight, then explain them to Masterji tomorrow.`;
+  const date = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const rowsFor = (tid: string): IdeaResult[] => all.filter((r) => r.topicId === tid);
 
   return (
-    <div className="page wide">
-      <div className="grid2" style={{ gridTemplateColumns: "1.2fr .8fr" }}>
-        <div>
-          <div className="eyebrow">{chapter.title} · today's report</div>
-          <h1 className="rhead">
-            You explained <em>{shownTopics.length === s.topics.length ? "every topic" : `${shownTopics.length} of ${s.topics.length} topics`}</em> in your own words.
-          </h1>
-          <div className="counts">
-            <div><b>{alone.length}</b>explained alone</div>
-            <div><b>{hint.length}</b>after a hint</div>
-            <div><b>{gaps.length}</b>not shown yet</div>
+    <div className="page wide rc-page">
+      <div className="rc">
+        <header className="rc-head">
+          <span className="rc-crest"><MjMark size="50%" color="#FFFFEB" /></span>
+          <div className="rc-title">
+            <small>Masterji · Classroom at home</small>
+            <b>Report card</b>
           </div>
+          <div className="rc-meta">
+            <span><small>Student</small>{name}</span>
+            <span><small>Chapter</small>{chapter.number}. {chapter.title}</span>
+            <span><small>Date</small>{date}</span>
+            <span><small>Time</small>{fmt(s.sessionSeconds)}</span>
+          </div>
+        </header>
 
-          {gapList.length > 0 && <div className="eyebrow" style={{ margin: "6px 0 10px", color: "#9A4A12" }}>To revisit</div>}
-          {gapList.map((g) => (
-            <div key={g.idea.id} className="gapcard">
-              <div className="tl">{g.idea.id === fixedId ? "Re-taught today" : "Not shown yet"} · {g.topicId}</div>
-              <h5>{g.idea.label}</h5>
-              <p>{g.idea.id === fixedId ? "Masterji re-taught this and you answered the check question." : "Saved for your next session."}</p>
-              {g.idea.id === fixedId && <span className="fixed">Fixed today</span>}
+        <section className="rc-summary">
+          <div>
+            <h1>
+              You explained <em>{headline}</em> in your own words.
+            </h1>
+            <div className="rc-grades">
+              <div className="g-alone"><b>{alone}</b>Explained alone</div>
+              <div className="g-hint"><b>{hint}</b>After a hint</div>
+              <div className="g-gap"><b>{gaps.length}</b>To revisit</div>
+            </div>
+          </div>
+          <div className="rc-stamp" aria-label={stamp}>
+            <span>{stamp}</span>
+          </div>
+        </section>
+
+        <section className="rc-sheet">
+          <div className="rc-row rc-th">
+            <span>Topic and idea</span>
+            <span>Your words</span>
+            <span>Result</span>
+          </div>
+          {s.topics.map((t) => (
+            <div key={t.id} className="rc-topic">
+              <div className="rc-tname">{t.id} {t.title}</div>
+              {rowsFor(t.id).map((r) => (
+                <div key={r.idea.id} className={`rc-row ${r.state}`}>
+                  <span className="rc-idea">{r.idea.label}</span>
+                  <span className="rc-quote">{r.quote ? <q>{r.quote}</q> : <i>Not explained yet</i>}</span>
+                  <span className="rc-res">
+                    {r.idea.id === fixedId ? <em className="fixed">Fixed today</em> : <em>{STATE_LABEL[r.state]}</em>}
+                    {(r.state === "explained_alone" || r.state === "after_hint") && <b className="tick">✓</b>}
+                  </span>
+                </div>
+              ))}
             </div>
           ))}
+        </section>
 
-          <div className="eyebrow" style={{ margin: "22px 0 4px" }}>In your own words</div>
-          {[...alone, ...hint].filter((r) => r.idea.id !== fixedId).map((r) => (
-            <div key={r.idea.id} className="okrow">
-              <span className="pen">✓</span>
-              <div>
-                <q>{r.quote}</q>
-                <small>{r.topicId} · {r.idea.label} · {r.state === "explained_alone" ? "explained alone" : "after a hint"}</small>
-              </div>
+        <section className="rc-bottom">
+          <div className="rc-remarks">
+            <div className="rc-label">Masterji's remarks</div>
+            <p>{remark}</p>
+            <div className="rc-sign">
+              <MjMark size={18} color="#034F46" />
+              <span>Masterji</span>
             </div>
-          ))}
-          {alone.length + hint.length === 0 && <p className="muted">No ideas were shown this time. That's fine: try one topic again and take your time.</p>}
-        </div>
+          </div>
+          {fixedId && s.reteach && (
+            <div className="rc-sticky">
+              <b>Re-taught today</b>
+              <span>{s.reteach.idea.label}</span>
+              <small>Checked with a fresh question ✓</small>
+            </div>
+          )}
+        </section>
 
-        <div>
-          <div className="parent">
-            <div className="eyebrow">For {name}'s parents</div>
+        <section className="rc-slip">
+          <div className="rc-cut">✂ For {name}'s parents</div>
+          <div className="rc-slip-body">
             <p>{note}</p>
             <button className="play" onClick={() => speak(note)}>▶ Play note</button>
           </div>
-          <div className="stats">
-            <div><b>{fmt(s.sessionSeconds)}</b>session time</div>
-            <div><b>{s.topics.length}</b>topics today</div>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 18 }}>
-            <button className="btn" onClick={onHome}>Back to home</button>
-          </div>
-          <div className="card" style={{ marginTop: 18 }}>
-            <div style={{ fontWeight: 600 }}>Did Masterji get this right?</div>
-            <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
-              <button className="btn sm ghost" style={{ flex: 1 }} onClick={(e) => ((e.target as HTMLButtonElement).textContent = "Thanks!")}>Yes</button>
-              <button className="btn sm ghost" style={{ flex: 1 }} onClick={(e) => ((e.target as HTMLButtonElement).textContent = "Noted")}>No</button>
-            </div>
-          </div>
-        </div>
+        </section>
       </div>
+
+      <aside className="rc-side">
+        <button className="btn block" onClick={onHome}>Back to home</button>
+        <div className="card rc-fb">
+          <div style={{ fontWeight: 600 }}>Did Masterji get this right?</div>
+          {feedback ? (
+            <p className="muted" style={{ margin: "10px 0 0" }}>{feedback === "yes" ? "Thanks. That helps Masterji learn what works." : "Thanks for telling us. We'll use this to improve how Masterji listens."}</p>
+          ) : (
+            <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
+              <button className="btn sm ghost" style={{ flex: 1 }} onClick={() => setFeedback("yes")}>Yes</button>
+              <button className="btn sm ghost" style={{ flex: 1 }} onClick={() => setFeedback("no")}>No</button>
+            </div>
+          )}
+        </div>
+      </aside>
     </div>
   );
 }

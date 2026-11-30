@@ -7,12 +7,13 @@ import { Onboarding } from "./screens/Onboarding";
 import { Landing } from "./screens/Landing";
 import { Home } from "./screens/Home";
 import { ChapterPicker } from "./screens/ChapterPicker";
+import { Subjects } from "./screens/Subjects";
 import { Cover } from "./screens/Cover";
 import { Viva } from "./screens/Viva";
 import { fmt } from "./components/Mic";
 import { Wordmark } from "./components/MjMark";
 
-type Screen = "landing" | "onboarding" | "home" | "picker" | "cover" | "viva";
+type Screen = "landing" | "onboarding" | "home" | "subjects" | "picker" | "cover" | "viva";
 const PER_SESSION = 3;
 const QUICK_SESSION = 1;
 const SAMPLE_PROFILE: Profile = { id: "sample", name: "Aarav", klass: "Class 10", board: "CBSE", medium: "English", talk: "hinglish" };
@@ -25,6 +26,7 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>(active && !window.location.hash.includes("landing") ? "home" : "landing");
   const [sample, setSample] = useState(false);
   const [quick, setQuick] = useState(false);
+  const [subject, setSubject] = useState("Science");
   const [meter, setMeter] = useState<number | null>(null);
   const [runKey, setRunKey] = useState(0);
 
@@ -110,13 +112,14 @@ export default function App() {
         <Home
           profile={active}
           progress={progress}
-          onStart={() => setScreen(progress && progress.nextTopic !== "done" ? "cover" : "picker")}
-          onPick={() => setScreen("picker")}
+          onStart={() => setScreen(progress && progress.nextTopic !== "done" ? "cover" : "subjects")}
+          onPick={() => setScreen("subjects")}
           onSample={() => { setSample(true); setScreen("cover"); }}
           onQuick={() => { setSample(true); setQuick(true); setRunKey((k) => k + 1); setScreen("viva"); }}
         />
       )}
-      {screen === "picker" && profile && <ChapterPicker profile={profile} onOpen={() => setScreen("cover")} />}
+      {screen === "subjects" && profile && <Subjects profile={profile} onPick={(sub) => { setSubject(sub); setScreen("picker"); }} />}
+      {screen === "picker" && profile && <ChapterPicker profile={profile} subject={subject} onBack={() => setScreen("subjects")} onOpen={() => setScreen("cover")} />}
       {screen === "cover" && profile && (
         <Cover
           chapter={LIFE_PROCESSES}

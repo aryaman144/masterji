@@ -86,10 +86,15 @@ function norm(s: string) {
 
 
 function quoteAround(text: string, kw: string): string {
-  const parts = text.split(/(?<=[.!?।])\s+|,\s+(?=aur|and|phir|then)/i);
-  const hit = parts.find((p) => norm(p).includes(norm(kw))) ?? text;
-  const q = hit.trim();
-  return q.length > 140 ? q.slice(0, 137).trim() + "…" : q;
+  // The few words around the keyword, so each idea quotes its own evidence.
+  const words = text.split(/\s+/).filter(Boolean);
+  const k = norm(kw).split(" ")[0];
+  let i = words.findIndex((w) => norm(w).includes(k));
+  if (i < 0) i = 0;
+  const from = Math.max(0, i - 3);
+  const to = Math.min(words.length, i + Math.max(4, norm(kw).split(" ").length + 3));
+  const q = words.slice(from, to).join(" ").replace(/[,।.]+$/, "");
+  return (from > 0 ? "…" : "") + q + (to < words.length ? "…" : "");
 }
 
 export function firstSentence(t: string): string {
@@ -501,7 +506,8 @@ export class MockViva {
     if (ok && this.s.reteach) {
       const id = this.s.reteach.idea.id;
       const r = this.s.ideas[id];
-      this.set({ ideas: { ...this.s.ideas, [id]: { ...r, state: "after_hint", quote: r.quote || "(fixed in the check question)" } }, gapFixed: true });
+      const said = [...this.s.lines].reverse().find((l) => l.role === "student" && l.text)?.text ?? "";
+      this.set({ ideas: { ...this.s.ideas, [id]: { ...r, state: "after_hint", quote: r.quote || said } }, gapFixed: true });
       await this.say(this.t(LINES.fixed(this.o.name)), "closing", false, this.t(LINES.fixed("")));
     } else {
       this.set({ gapFixed: false });

@@ -13,12 +13,15 @@ interface Props {
   setMeter: (sec: number | null) => void;
 }
 
+const stateClass = (r: IdeaResult) => (r.state === "explained_alone" ? "alone" : r.state === "after_hint" ? "hint" : r.state === "not_shown" ? "gap" : "");
+
 export function Viva({ opts, chapter, onFinished, onExit, setMeter }: Props) {
   const v = useViva(opts);
   const s = v.state;
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
-  const noteRef = useRef<HTMLDivElement>(null);
+  const [showLog, setShowLog] = useState(false);
+  const logRef = useRef<HTMLDivElement>(null);
   const reported = useRef(false);
 
   useEffect(() => {
@@ -26,8 +29,8 @@ export function Viva({ opts, chapter, onFinished, onExit, setMeter }: Props) {
   }, [s?.sessionSeconds, s?.phase, setMeter, s]);
   useEffect(() => () => setMeter(null), [setMeter]);
   useEffect(() => {
-    noteRef.current?.scrollTo({ top: noteRef.current.scrollHeight, behavior: "smooth" });
-  }, [s?.lines.length, s?.lines[s?.lines.length - 1]?.text]);
+    if (showLog) logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
+  }, [showLog, s?.lines.length, s?.lines[s?.lines.length - 1]?.text]);
   useEffect(() => {
     if (s?.phase === "report" && !reported.current) {
       reported.current = true;
@@ -37,10 +40,10 @@ export function Viva({ opts, chapter, onFinished, onExit, setMeter }: Props) {
   useEffect(() => {
     if (s && (s.micDenied || s.speechUnsupported)) setTyping(true);
   }, [s?.micDenied, s?.speechUnsupported, s]);
-  // keyboard: space toggles the mic
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || (e.target as HTMLElement)?.tagName === "TEXTAREA" || (e.target as HTMLElement)?.tagName === "INPUT") return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (e.code !== "Space" || tag === "TEXTAREA" || tag === "INPUT" || tag === "BUTTON") return;
       e.preventDefault();
       press();
     };
@@ -59,104 +62,143 @@ export function Viva({ opts, chapter, onFinished, onExit, setMeter }: Props) {
     else if (s.floor === "student_ready" || s.floor === "examiner_speaking") v.tapStart();
   }
   const ideasOf = (tid: string) => Object.values(s.ideas).filter((r) => r.topicId === tid);
-  const cls = (r: IdeaResult) => (r.state === "explained_alone" ? "alone" : r.state === "after_hint" ? "hint" : r.state === "not_shown" ? "gap" : "");
-  const linesNow = s.lines.filter((l) => l.topicId === topic.id || s.phase !== "topic");
-  const isFollow = s.lines.length > 0 && [...s.lines].reverse().find((l) => l.role === "examiner" && l.kind !== "interrupted")?.kind === "followup";
+  const shownOf = (tid: string) => ideasOf(tid).filter((r) => r.state === "explained_alone" || r.state === "after_hint").length;
+  const lastStudent = [...s.lines].reverse().find((l) => l.role === "student");
+  const lastExaminer = [...s.lines].reverse().find((l) => l.role === "examiner" && l.kind !== "interrupted");
+  const hint = lastExaminer && lastExaminer.text !== s.question && ["cue", "nudge", "repair", "closing", "greeting"].includes(lastExaminer.kind ?? "") ? lastExaminer : null;
+  const isFollow = lastExaminer?.kind === "followup";
+  const reteaching = (s.phase === "reteach" || s.phase === "check") && s.reteach;
+  const curIdeas = topic ? ideasOf(topic.id) : [];
+  const listening = s.floor === "student_listening";
 
   return (
-    <div className="page wide">
-      <div className="viva">
-        <aside className="rail">
-          <div className="minicover">
-            <div className="eyebrow">{chapter.subject} · Chapter {chapter.number}</div>
-            <h3>{chapter.title}</h3>
-          </div>
-          <div className="rtopics">
-            {s.topics.map((t, i) => {
-              const rs = ideasOf(t.id);
-              const shown = rs.filter((r) => r.state === "explained_alone" || r.state === "after_hint");
-              const state = s.phase !== "topic" || i < s.topicIndex ? "done" : i === s.topicIndex ? "now" : "";
-              return (
-                <div key={t.id} className={`rt ${state}`}>
-                  <div className="tt"><span className="dot" />{t.id} {t.title}</div>
-                  {(state === "now" || state === "done") && (
-                    <>
-                      <div className="ideabar">{rs.map((r) => <span key={r.idea.id} className={cls(r)} />)}</div>
-                      <div className="ideacount">{shown.length} of {rs.length} ideas shown</div>
-                      {state === "now" && shown.length > 0 && (
-                        <ul className="ideanames">{shown.map((r) => <li key={r.idea.id}>{r.idea.label}</li>)}</ul>
-                      )}
-                    </>
-                  )}
+    <div className="viva2">
+      <aside className="v-outline">
+        <div className="minicover">
+          <div className="eyebrow">{chapter.subject} · Chapter {chapter.number}</div>
+          <h3>{chapter.title}</h3>
+        </div>
+        <div className="v-topics">
+          {s.topics.map((t, i) => {
+            const st = s.phase !== "topic" || i < s.topicIndex ? "done" : i === s.topicIndex ? "now" : "";
+            const rs = ideasOf(t.id);
+            return (
+              <div key={t.id} className={`vt ${st}`}>
+                <div className="vt-head">
+                  <span className="vt-dot" />
+                  <b>{t.id} {t.title}</b>
+                  <span className="vt-count">{shownOf(t.id)}/{rs.length}</span>
                 </div>
-              );
-            })}
-          </div>
-          <div className="legend">
-            <span><b style={{ background: "var(--fathom)" }} />explained alone</span>
-            <span><b style={{ background: "var(--glow)" }} />after a hint</span>
-            <span><b style={{ background: "#F2B8B3" }} />not shown yet</span>
-          </div>
-          <button className="linkbtn" style={{ marginTop: 14 }} onClick={onExit}>Save and leave</button>
-        </aside>
-
-        <section className="stage">
-          <div className="qhead">
-            <span className="eyebrow">
-              {s.phase === "topic" ? `Topic ${s.topicIndex + 1} of ${s.topics.length} · ${topic.id} ${topic.title}` : s.phase === "reteach" ? "Re-teach" : s.phase === "check" ? "Check question" : "Starting"}
-            </span>
-          </div>
-
-          {(s.phase === "reteach" || s.phase === "check") && s.reteach ? (
-            <>
-              <h2 className="h2">One idea to <em>revisit.</em></h2>
-              <div className="teachcard">
-                <div className="eyebrow" style={{ marginBottom: 8 }}>{s.reteach.topic.id} · {s.reteach.idea.label}</div>
-                <p className="teach" dangerouslySetInnerHTML={{ __html: highlight(opts.talk === "english" ? s.reteach.topic.reteach.text.en : s.reteach.topic.reteach.text.hi, s.reteach.topic.reteach.highlights) }} />
+                <ul className="vt-subs">
+                  {rs.map((r) => (
+                    <li key={r.idea.id} className={stateClass(r)}>
+                      <i />
+                      {r.idea.label}
+                    </li>
+                  ))}
+                </ul>
               </div>
-              {s.phase === "check" && <div className="question fu">{opts.talk === "english" ? s.reteach.topic.reteach.check.en : s.reteach.topic.reteach.check.hi}</div>}
-            </>
-          ) : (
-            <div className={`question ${isFollow ? "fu" : ""}`}>{s.question || "…"}</div>
-          )}
+            );
+          })}
+        </div>
+        <div className="legend">
+          <span><b style={{ background: "var(--fathom)" }} />alone</span>
+          <span><b style={{ background: "var(--glow)" }} />after a hint</span>
+          <span><b style={{ background: "#F2B8B3" }} />not shown yet</span>
+        </div>
+      </aside>
 
-          {(s.micDenied || s.speechUnsupported) && (
-            <div className="alert">{s.speechUnsupported ? "This browser has no speech recognition. Use Chrome, or type your answers below." : "Microphone blocked. Type your answer below, or allow the mic and reload."}</div>
-          )}
+      <section className="v-stage">
+        <div className="v-eyebrow">
+          {reteaching ? "Re-teach · one idea to revisit" : s.phase === "topic" ? `Topic ${s.topicIndex + 1} of ${s.topics.length} · ${topic.id} ${topic.title}` : "Starting"}
+        </div>
 
-          <div className="note" ref={noteRef}>
-            {linesNow.map((l) => (
+        {reteaching && s.reteach ? (
+          <div className="v-teach">
+            <div className="v-teach-tag">{s.reteach.topic.id} · {s.reteach.idea.label}</div>
+            <p dangerouslySetInnerHTML={{ __html: highlight(opts.talk === "english" ? s.reteach.topic.reteach.text.en : s.reteach.topic.reteach.text.hi, s.reteach.topic.reteach.highlights) }} />
+            {s.phase === "check" && <div className="v-check">{opts.talk === "english" ? s.reteach.topic.reteach.check.en : s.reteach.topic.reteach.check.hi}</div>}
+          </div>
+        ) : (
+          <h1 className={`v-question ${isFollow ? "fu" : ""}`}>
+            {isFollow && <span className="v-asks">Masterji asks back</span>}
+            {s.question || "…"}
+          </h1>
+        )}
+
+        {hint && <div className="v-hint">{hint.kind === "cue" ? "Hint · " : ""}{hint.text}</div>}
+
+        <div className={`v-words ${listening ? "live" : ""} ${lastStudent?.text ? "" : "empty"}`}>
+          <div className="who">Your words</div>
+          <p>
+            {listening ? lastStudent?.text || "Speak now…" : lastStudent?.text || "Tap the mic and explain in your own words."}
+            {listening && <span className="caret" />}
+          </p>
+        </div>
+
+        {(s.micDenied || s.speechUnsupported) && (
+          <div className="alert">{s.speechUnsupported ? "This browser has no speech recognition. Use Chrome, or type your answers." : "Microphone blocked. Type your answer, or allow the mic and reload."}</div>
+        )}
+
+        <div className="v-dock">
+          <button className={`iconbtn ${typing ? "on" : ""}`} title="Type instead" aria-label="Type instead" onClick={() => setTyping(!typing)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" strokeWidth="1.8"><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M7 10h1M11 10h1M15 10h1M8 14h8" /></svg>
+          </button>
+          <Mic mode={mode} size={150} level={s.level} secondsLeft={listening ? s.turnSecondsLeft : undefined} onPress={press} />
+          <button className="iconbtn" title="Repeat the question" aria-label="Repeat the question" onClick={() => v.textAnswer("dobara")}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" strokeWidth="1.8" strokeLinecap="round"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4" /></svg>
+          </button>
+        </div>
+        <div className="statetext">
+          {s.notice}
+          {listening && ` · ${fmt(Math.max(0, s.turnSecondsLeft))} left`}
+        </div>
+
+        {typing && (
+          <div className="typebox">
+            <textarea className="inp" rows={2} placeholder="Type your answer in Hindi, English or Hinglish" value={typed} onChange={(e) => setTyped(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); v.textAnswer(typed); setTyped(""); } }} />
+            <button className="btn sm" onClick={() => { v.textAnswer(typed); setTyped(""); }}>Send</button>
+          </div>
+        )}
+
+        <button className="v-logtoggle" onClick={() => setShowLog(!showLog)} aria-expanded={showLog}>
+          {showLog ? "Hide transcript ▴" : "Show full transcript ▾"}
+        </button>
+        {showLog && (
+          <div className="v-log" ref={logRef}>
+            {s.lines.map((l) => (
               <div key={l.id} className={`ln ${l.role === "student" ? "st" : "ex"} ${l.kind === "interrupted" ? "small" : ""}`}>
-                <div className="who">{l.role === "student" ? "Your words" : l.kind === "followup" ? "Masterji asks" : l.kind === "cue" ? "Masterji's hint" : "Masterji"}</div>
-                <div className={`txt ${l.role === "student" && !l.final ? "live" : ""} ${l.role === "student" && !l.text ? "empty" : ""}`}>
-                  {l.role === "student" && !l.text ? (l.final ? "(nothing heard)" : "Speak now…") : l.text}
-                </div>
+                <span className="who">{l.role === "student" ? "You" : "Masterji"}</span>
+                <span className="txt">{l.role === "student" && !l.text ? (l.final ? "(nothing heard)" : "…") : l.text}</span>
               </div>
             ))}
           </div>
+        )}
+      </section>
 
-          <div className="dock">
-            <button className={`iconbtn ${typing ? "on" : ""}`} title="Type instead" onClick={() => setTyping(!typing)}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" strokeWidth="1.8"><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M7 10h1M11 10h1M15 10h1M8 14h8" /></svg>
-            </button>
-            <Mic mode={mode} size={124} level={s.level} secondsLeft={s.floor === "student_listening" ? s.turnSecondsLeft : undefined} onPress={press} />
-            <button className="iconbtn" title="Repeat the question (or say 'dobara')" onClick={() => v.textAnswer("dobara")}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" strokeWidth="1.8" strokeLinecap="round"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4" /></svg>
-            </button>
+      <aside className="v-panel">
+        <div className="vp-card">
+          <div className="vp-label">Session time</div>
+          <div className="vp-time">{fmt(s.sessionSeconds)}</div>
+          <div className="vp-sub">{listening ? `This answer: ${fmt(Math.max(0, s.turnSecondsLeft))} left` : "Each answer: up to 1:30"}</div>
+        </div>
+        {topic && !reteaching && (
+          <div className="vp-card">
+            <div className="vp-label">This topic</div>
+            <div className="vp-big">{curIdeas.filter((r) => r.state === "explained_alone" || r.state === "after_hint").length}<span>/{curIdeas.length}</span></div>
+            <div className="vp-sub">ideas explained</div>
+            <div className="vp-dots">{curIdeas.map((r) => <i key={r.idea.id} className={stateClass(r)} />)}</div>
           </div>
-          <div className="statetext">
-            {s.notice}
-            {s.floor === "student_listening" && ` · ${fmt(Math.max(0, s.turnSecondsLeft))} left`}
-          </div>
-          {typing && (
-            <div className="typebox">
-              <textarea className="inp" rows={2} placeholder="Type your answer in Hindi, English or Hinglish" value={typed} onChange={(e) => setTyped(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); v.textAnswer(typed); setTyped(""); } }} />
-              <button className="btn sm" onClick={() => { v.textAnswer(typed); setTyped(""); }}>Send</button>
-            </div>
-          )}
-        </section>
-      </div>
+        )}
+        <div className="vp-card tips">
+          <div className="vp-label">Say anytime</div>
+          <p><b>“दोबारा”</b> repeat the question</p>
+          <p><b>“रुको”</b> pause</p>
+          <p><b>“बाद में”</b> skip this one</p>
+        </div>
+        <button className="linkbtn" onClick={onExit}>Save and leave</button>
+      </aside>
 
       {s.confirm && (
         <div className="overlay">

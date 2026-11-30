@@ -117,7 +117,17 @@ export const LIFE_PROCESSES: Chapter = {
   ],
 };
 
-export const SUBJECTS = ["Science", "Mathematics", "Social Science", "English", "Hindi"];
+export const SUBJECTS = ["Science", "Mathematics", "Social Science", "English", "Hindi", "Sanskrit"];
+
+// Subject cards (Class 10 NCERT books). Only Science runs in the mock.
+export const SUBJECT_META: { name: string; hi: string; books: string; color: string; ink: string; glyph: string }[] = [
+  { name: "Science", hi: "विज्ञान", books: "Science", color: "#034F46", ink: "#FFFFEB", glyph: "leaf" },
+  { name: "Mathematics", hi: "गणित", books: "Mathematics", color: "#FF6C4C", ink: "#1A1A1A", glyph: "pi" },
+  { name: "Social Science", hi: "सामाजिक विज्ञान", books: "Contemporary India · Democratic Politics · Economics · History", color: "#B07CD8", ink: "#1A1A1A", glyph: "globe" },
+  { name: "English", hi: "अंग्रेज़ी", books: "First Flight · Footprints without Feet", color: "#1A1A1A", ink: "#FFFFEB", glyph: "quote" },
+  { name: "Hindi", hi: "हिंदी", books: "क्षितिज · कृतिका · स्पर्श · संचयन", color: "#FFA946", ink: "#1A1A1A", glyph: "अ" },
+  { name: "Sanskrit", hi: "संस्कृत", books: "शेमुषी", color: "#D9433B", ink: "#FFFFEB", glyph: "स" },
+];
 
 // Catalogue rows shown in the picker. Only Life Processes runs in the mock; others show their state.
 export const SCIENCE_CHAPTERS = [
