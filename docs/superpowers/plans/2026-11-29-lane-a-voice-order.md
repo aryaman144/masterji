@@ -2481,6 +2481,16 @@ class LLM(Protocol):
 >
 > **VM inspection first:** before Step 1, run Task 9b Step 0 (read-only SSH) and copy the real `content.sqlite` (or one chapter of it) to `var/content.sqlite` on the laptop, so Steps 7 and 8 run against real rows. Then check each assumption in the box above against the real DB, and correct this task if one is wrong.
 
+> **Checked against the real DB on the VM (30 Nov, read-only; Task 9b Step 0).** These change Steps 2, 3 and 4. 
+> - **The real DB:** 1,926 chapters, 1,383 of them `ready`; 10,900 sections; 21,981 items. Item kinds are `definition` (6,439), `exercise` (9,594), `example`, `in_text_question` (764), `summary` and `theorem`. Medium is always `English` or `Hindi`.
+> - **Many English books have no questions tied to a section.** `ncert:jesc105` has no `in_text_question` or `exercise` rows at all, only definitions and summaries. Hindi exercises have `section_number = NULL`. So English chapters mostly get the templates, which is fine: the AI writes the live questions (D33).
+> - **Some titles are all capitals** (`WHAT ARE LIFE PROCESSES?`, `RESPIRATION`). The adapter writes them in title case if `title.isupper()`, so TTS doesn't spell them out letter by letter. Step 2 adds `title = title.title() if title.isupper() else title`, plus a test.
+> - **Units are long.** The average unit is 4,570 characters and the longest 89,010. 1,764 ready units are over 6,000 characters (flag `oversized`); `jesc105` 5.3 Respiration is 9,813. That is about 2.5K to 3K prompt tokens per judge call on 5.3 alone, which hits the 8K-tokens-a-minute limit within 2 to 3 turns. It also makes D54's "every main point" nearly impossible to meet. **D72 (accepted):** the adapter splits any unit over 4,000 characters into parts of about 3,000 at paragraph breaks, numbered `5.3 (1)`, `5.3 (2)` with ids `jesc105-5.3-p1`. A part that would be under 800 characters joins the previous part.
+> - **Empty units exist** (the minimum length is 0). The adapter skips units under 150 characters.
+> - **Hindi text has broken letter order from old fonts** (`मनष्यु`, `अदं र`, `मापदडं`, `करें गे`, and `ललवण` in a chapter title). The judge copes with this and the AI-written questions come out clean, but reading this text aloud as a re-teach would sound wrong. **D64a (accepted):** use the book text as the re-teach fallback for English books only. A Hindi book always uses the AI re-teach, or skips it.
+> - **Definitions are free term hints.** `TermsWriter` (Step 3) gets each section's `definition` items next to its text, so the model picks the textbook's own defined terms.
+> - **Ready chapters cover every subject** (Mathematics 156, Hindi 134, Social Science 109, English 102, Sanskrit 95, Science 82, and so on). Maths text keeps formula damage (`चिÉ`). **D73 (accepted):** every `ready` chapter of every subject can start a viva.
+
 **Files:**
 - Create: `server/engine/pack.py` (the adapter, D61, D62)
 - Create: `server/llm/prompts/terms.md`, `server/llm/prompts/reteach.md`
@@ -3006,7 +3016,22 @@ Ask before pushing.
 - Consumes: the `app` image and `docker-compose.yml` from Task 6, `scripts/gate.sh`, `scripts/ws_client.py --url`, `server/data/paths.py`'s rule that the content DB sits next to `DATABASE_PATH` (so `/data/content.sqlite` in the container).
 - Produces: `https://$SITE_ADDRESS` serving the app and `wss://$SITE_ADDRESS/api/voice/ws`. On the VM, `/opt/masterji/data/` holds `masterji.sqlite` and `content.sqlite`.
 
-- [ ] **Step 0: Read-only inspection over SSH (needs the VM details; nothing is changed).**
+- [x] **Step 0: Read-only inspection over SSH (done 30 Nov; nothing was changed on the VM).**
+
+> **What Step 0 found (30 Nov):**
+> - **Machine:** `130.210.11.47`, user `opc`, key `~/.ssh/masterji_vm`, host `masterji-vm` in `~/.ssh/config`. Hostname `masterji-db`.
+> - **Size and place:** `ap-mumbai-1`, `VM.Standard.A1.Flex`, 2 OCPU, 12 GB RAM, 30 GB disk (19 GB free).
+> - **OS:** Oracle Linux 9.8, aarch64, SELinux `Enforcing`, firewalld running with only `ssh` and `dhcpv6-client` open.
+> - **Docker:** not installed, and no podman either.
+> - **Tools:** system Python 3.9; `uv` in `~/.local/bin`; `git` present; no `sqlite3`.
+> - **Latency from the VM** (connect / total): Sarvam 5 ms / 60 ms, Groq 3 ms / 266 ms, Deepgram 236 ms / 715 ms. Mumbai is close to Sarvam and Groq's edge.
+> - **Content DB:** `/srv/masterji/data/content.sqlite`, 114 MB, `opc:opc`, schema 1, WAL mode with an empty `-wal` (fully checkpointed). All 12 build batches are `done`, and no build was running. Counts are in the Task 9 box.
+> - **Rushil's working copy:** `/home/opc/masterji`, checked out at `rushil/data-sections` with 4 local commits that are older copies of what PR #2 merged. Leave it alone. The app ships to `/opt/masterji/app` (Step 3), separate from it.
+> - **Listening ports:** only sshd and system agents; ports 80 and 443 are free.
+>
+> Steps 1 and 3 below are corrected for Oracle Linux and SELinux.
+
+The commands that were run:
   - **Run** from the laptop, as one session:
 
 ```bash
@@ -3047,24 +3072,33 @@ ssh masterji-vm "sqlite3 '$DB' '.backup /tmp/content-copy.sqlite'" && scp master
   - **Record in this plan:** CPU architecture, OS, Docker and Compose versions, RAM and disk, the DB path, size and journal mode, row counts, ready chapters by medium and class, item kinds, what is already listening, and the firewall type.
   - **Correct Task 9** wherever the real rows differ from its assumptions (item kinds, section numbering, the `medium` values).
 
-- [ ] **Step 1: VM setup (writes; ask first).** Skip any part Step 0 showed is already there.
-  - **Docker.** Install Docker Engine and the Compose plugin (v2.24 or later, needed for `!reset`) from Docker's apt repo for arm64. Then `sudo usermod -aG docker $USER`.
-  - **Data folder.** `sudo mkdir -p /opt/masterji/data /opt/masterji/app && sudo chown -R $USER: /opt/masterji`.
-  - **Firewall.** Open TCP 80 and 443 in both places:
-    - the OCI console: VCN, then the subnet's Security List, an ingress rule from `0.0.0.0/0` (Aryaman or Rushil does this in the browser);
-    - the VM itself. On Ubuntu images, which ship a REJECT rule:
+- [ ] **Step 1: VM setup on Oracle Linux 9 (writes; ask first).**
+  - **Docker:** Docker CE from Docker's RHEL repo, which has aarch64 builds:
 
 ```bash
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
-sudo netfilter-persistent save
+sudo dnf -y install dnf-plugins-core
+sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
+sudo dnf -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin sqlite
+sudo systemctl enable --now docker
+sudo usermod -aG docker opc   # log out and back in
+docker compose version         # needs v2.24 or later for !reset / !override
 ```
 
-    On Oracle Linux: `sudo firewall-cmd --permanent --add-service=http --add-service=https && sudo firewall-cmd --reload`.
+  - **Data folder:** `sudo mkdir -p /opt/masterji/data /opt/masterji/app && sudo chown -R opc: /opt/masterji`.
+  - **Firewall:** open HTTP and HTTPS in firewalld on the VM:
+
+```bash
+sudo firewall-cmd --permanent --add-service=http --add-service=https && sudo firewall-cmd --reload
+sudo firewall-cmd --list-services   # expect: dhcpv6-client http https ssh
+```
+
+  - **OCI Security List:** also open TCP 80 and 443 in the OCI console (VCN, then the subnet's Security List, an ingress rule from `0.0.0.0/0`). Aryaman or Rushil does this in the browser. To check from the laptop once Caddy runs: `curl -sI http://130.210.11.47`.
+  - **SELinux stays `Enforcing`.** Bind mounts get the `:Z` label (Step 3) instead.
 
 - [ ] **Step 2: The content DB onto the data folder.** Ship it as one self-contained file in `DELETE` journal mode, so the app's read-only open (`mode=ro`) needs no `-wal` or `-shm` file:
 
 ```bash
+DB=/srv/masterji/data/content.sqlite
 sqlite3 "$DB" ".backup /opt/masterji/data/content.sqlite"
 sqlite3 /opt/masterji/data/content.sqlite "PRAGMA journal_mode=DELETE;"
 ls -l /opt/masterji/data/
@@ -3091,7 +3125,7 @@ services:
   app:
     ports: !reset []            # only Caddy is public
     volumes: !override
-      - /opt/masterji/data:/data   # plain files: content.sqlite in by scp, masterji.sqlite backed up by copy
+      - /opt/masterji/data:/data:Z   # :Z relabels for SELinux (Enforcing on the VM)
   caddy:
     image: caddy:2.10
     restart: unless-stopped
@@ -3100,7 +3134,7 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro,Z
       - caddy-data:/data
       - caddy-config:/config
 volumes:
@@ -3879,6 +3913,9 @@ Ordered by how soon they block work. Status: done = already in this plan's code;
 | D69 | "Try a sample viva" (accepted 30 Nov) | Stays Shubhra's client-only `MockViva` (recorded answers, pre-rendered voice, no server cost); every real viva goes to the server | Route the sample through the server's sample mode (keyless only) | 10 |
 | D70 | "Check the word" in the live build (accepted 30 Nov) | Hidden and `confirm` always `null` until Task 12 | Build Task 12 now | 10, 12 |
 | D71 | Chapter lists in the frontend (accepted 30 Nov) | From Rushil's `/api/data` routes; only `ready` chapters open; with no content DB the built-in demo chapter (`ncert:jesc105`) is the one startable chapter, matching D65 | Keep the hard-coded Science list | 10 |
+| D72 | Oversized units (30 Nov, from the real DB; accepted 30 Nov) | The adapter splits units over 4,000 characters into parts of about 3,000 at paragraph breaks (`5.3 (1)`, ids `...-p1`); parts under 800 characters join the previous one; units under 150 characters are skipped | Send the whole unit (about 3K tokens; breaks the Groq rate limit and D54); truncate; ask Rushil to re-split in the build | 9 |
+| D64a | Re-teach fallback for Hindi books (accepted 30 Nov) | Book text is a re-teach fallback for English books only; Hindi book text has broken letter order from old fonts, so Hindi uses the AI re-teach or skips it | Read the Hindi book text aloud | 9 |
+| D73 | Which subjects can start a viva (Q24, accepted 30 Nov) | Every `ready` chapter, all subjects (1,383 chapters) | Science and Social Science first | 9, 10 |
 | D46 | Chips on the viva screen (S5a) | The current section's number and title plus one dot per section coloured by its state | One chip per section; current section only | Shubhra's screens; Task 3c |
 | D47 | Report per section (S5b) | State, the student's checked quote, and for a not-shown section a one-line "revise this" note from the judge (`missing`, at most 120 characters) | State and quote only; add the re-teach text | Task 8; Lane B report |
 | D48 | Saved gaps and session end (S5c) | Every not-shown section is saved as a gap; the first not-shown section in book order is re-taught and checked at the end | Save only the re-taught one; student picks; re-teach all | Task 3c |
