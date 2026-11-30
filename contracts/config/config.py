@@ -16,7 +16,9 @@ class Settings(BaseSettings):
     voice_transport: Literal["realtime", "rest"] = "realtime"  # rest = the 6 pm fallback
     sarvam_stt_endpointing: Literal["manual", "vad"] = "manual"  # manual = taps end turns
     sarvam_tts_voice: str = ""  # empty = per-language default in server/voice/services.py (D14)
-    safety_silence_secs: float = 3.0  # auto-finish after this much silence following speech
+    safety_silence_secs: float = (
+        6.0  # #26: auto-finish after this much silence (3 s cut 17 of 57 turns)
+    )
     nudge_secs: float = 6.0  # nudge if no speech this long after tap_start
     explain_max_secs: float = 90.0  # hard cap on the explain turn
     database_path: str = "var/masterji.sqlite"  # SQLite on the mounted volume

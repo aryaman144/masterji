@@ -159,3 +159,13 @@ async def test_late_terms_are_cached_for_the_next_session(monkeypatch, tmp_path)
     assert pack.sections[0].terms == ()  # first session: not waited for
     await asyncio.sleep(0.3)
     assert engine.get_terms("ncert:jesc105") == {"5.1": ["life processes"]}
+
+
+def test_state_carries_the_turn_limit_and_safety_silence_is_6s():
+    from contracts.config.config import Settings
+    from server.voice.state import SessionState, state_event
+
+    s = SessionState()
+    s.max_turn_secs = 60.0
+    assert state_event(s)["max_secs"] == 60.0
+    assert Settings().safety_silence_secs == 6.0

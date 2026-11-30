@@ -206,4 +206,5 @@ def state_event(s: SessionState) -> dict:
         floor=s.floor,
         turn_id=s.next_student_turn_id if ready else s.student_turn_id,
         section_index=s.section_index,
+        max_secs=s.max_turn_secs,
     ).model_dump()

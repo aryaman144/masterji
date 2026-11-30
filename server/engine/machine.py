@@ -30,6 +30,7 @@ from server.engine.lines import LINES
 from server.engine.types_provisional import Section, VivaPack
 
 MAX_FOLLOWUPS = 2  # per section (D31)
+FOLLOWUP_MAX_SECS = 60.0  # #15: follow-ups, repeats, the greeting and the check get a limit too
 MAX_QUESTION_CHARS = 200
 MAX_RETEACH_CHARS = 600  # D64: AI re-teach, asked for at most 350 characters
 MAX_MISSING_CHARS = 120  # D47
@@ -172,6 +173,11 @@ class VivaMachine:
             return self.pack.sections[self.section_index]
         return None
 
+    def _listen(self) -> Listen:
+        """Every turn has a limit (#15): the opener's is explain_max_secs, the rest 60 s."""
+        secs = self.explain_max_secs if self.phase == "explain" else FOLLOWUP_MAX_SECS
+        return Listen(max_secs=secs)
+
     def _say(self, text: str, kind: str) -> Say:
         self._last_say = Say(text, kind)
         return self._last_say
@@ -233,7 +239,7 @@ class VivaMachine:
     # ---- flow ----------------------------------------------------------------------
     def start(self) -> list[Action]:
         self.phase = "warm_up"
-        return [self._say(self._line("greeting"), "greeting"), Listen()]
+        return [self._say(self._line("greeting"), "greeting"), self._listen()]
 
     def nudge(self) -> list[Action]:
         """Spoken inside an open turn after a silence. On the opener, the first nudge is the
@@ -313,7 +319,7 @@ class VivaMachine:
         self._ask_question(opener)
         line = self._line("section", number=s.number, section=s.title, opener=opener)
         text = f"{lead} {line}".strip()
-        return [self._say(text, "explain"), Listen(max_secs=self.explain_max_secs)]
+        return [self._say(text, "explain"), self._listen()]
 
     def _end_section(self, shown: bool) -> list[Action]:
         nxt = self.section_index + 1
@@ -344,7 +350,7 @@ class VivaMachine:
         self._ask_question(self.gap.check_question)
         intro = self._line("reteach", section=self.gap.title)
         text = f"{intro} {body} {self.gap.check_question}"
-        return [self._say(text, "reteach"), Listen()]
+        return [self._say(text, "reteach"), self._listen()]
 
     def _finish_check(self, fixed: bool) -> list[Action]:
         self.phase = "done"
@@ -386,9 +392,9 @@ class VivaMachine:
             return []  # #6: nothing runs after the end
         control = match_control(text)
         if control == "repeat" and self._last_say:
-            return [Say(self._last_say.text, "repeat"), Listen()]
+            return [Say(self._last_say.text, "repeat"), self._listen()]
         if control == "wait":
-            return [Say(self.lines["wait"], "wait"), Listen()]
+            return [Say(self.lines["wait"], "wait"), self._listen()]
         if self.phase == "warm_up":
             return self._open_section(0)
         section = self.gap if self.phase == "check" else self.section
@@ -402,7 +408,7 @@ class VivaMachine:
         first_answer = self.phase == "explain" and not self._qa.get(section.id)
         if first_answer and not self.cue_used and is_dont_know(text):
             self.cue_used = True
-            return [self._say(section.starter_cue, "cue"), Listen(max_secs=self.explain_max_secs)]
+            return [self._say(section.starter_cue, "cue"), self._listen()]
         self._turns += 1
         tid = turn_id or f"t{self._turns}"
         self._qa.setdefault(section.id, []).append([self._question, text])
@@ -432,7 +438,7 @@ class VivaMachine:
         self.followups_used += 1
         self.phase = "followup"
         self._ask_question(question)
-        return [self._say(question, "followup"), Listen()]
+        return [self._say(question, "followup"), self._listen()]
 
     # ---- resume (D18) -----------------------------------------------------------------
     def snapshot(self) -> dict:

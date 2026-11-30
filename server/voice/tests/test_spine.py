@@ -39,7 +39,7 @@ def test_silence_auto_finishes_after_speech(client, speech_pcm):
         ws.send_text(json.dumps({"type": "tap_start"}))
         for i in range(0, len(speech_pcm), 640):  # 20 ms frames
             ws.send_bytes(speech_pcm[i : i + 640])
-        for _ in range(200):  # 4 s of silence, no tap_finish
+        for _ in range(350):  # 7 s of silence (safety silence is 6 s, #26), no tap_finish
             ws.send_bytes(b"\x00\x00" * 320)
         ev = collect(ws, "caption:student")
     assert ev[:2] == ["state:True", "state:False"], ev

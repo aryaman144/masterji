@@ -8,7 +8,7 @@ import type { ServerEvent } from "./events";
 // URLs, which Safari rejects for audio worklets.
 const captureUrl = "/voice/capture-worklet.js";
 const playbackUrl = "/voice/playback-worklet.js";
-const TURN_CAP = 90; // explain_max_secs on the server
+const TURN_CAP = 90; // shown until the first state event gives the server's limit (#15)
 const TALK = { hinglish: "hi", hindi: "hi", english: "en" } as const;
 const STATE: Record<string, IdeaState> = {
   shown_unaided: "explained_alone", shown_after_prompt: "after_hint",
@@ -54,6 +54,7 @@ export class LiveViva {
   private listening = false;
   private speaking = false;
   private started = false;
+  private turnCap: number | null = TURN_CAP;
   private moved = false; // N1: another tab took this viva over
   private tapFinishAt: number | null = null;
   private turnStartedAt = 0;
@@ -95,8 +96,8 @@ export class LiveViva {
     void this.openMic();
     this.clock = window.setInterval(() => {
       const p: Partial<VivaState> = { sessionSeconds: this.s.sessionSeconds + 1 };
-      if (this.listening) {
-        p.turnSecondsLeft = Math.max(0, TURN_CAP - Math.round((performance.now() - this.turnStartedAt) / 1000));
+      if (this.listening && this.turnCap !== null) {
+        p.turnSecondsLeft = Math.max(0, this.turnCap - Math.round((performance.now() - this.turnStartedAt) / 1000));
       }
       this.set(p);
     }, 1000);
@@ -196,7 +197,8 @@ export class LiveViva {
         const floor = (ev.floor === "student_finalizing" ? "examiner_thinking" : ev.floor || this.s.floor) as Floor;
         const p: Partial<VivaState> = { floor, phase: this.s.phase === "reteach" && ev.phase === "check" ? "reteach" : PHASE[ev.phase] ?? this.s.phase };
         if (ev.section_index > 0) p.topicIndex = ev.section_index - 1;
-        if (!ev.listening) p.turnSecondsLeft = TURN_CAP;
+        this.turnCap = ev.max_secs ?? null;
+        if (!ev.listening || this.turnCap === null) p.turnSecondsLeft = this.turnCap ?? -1; // -1: no timer
         this.set(p);
         break;
       }

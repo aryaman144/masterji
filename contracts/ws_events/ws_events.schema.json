@@ -461,6 +461,18 @@
             "default": 0,
             "title": "Section Index",
             "type": "integer"
+          },
+          "max_secs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Secs"
           }
         },
         "required": [

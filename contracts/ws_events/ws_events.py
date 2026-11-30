@@ -102,6 +102,7 @@ class State(BaseModel):
     # | student_finalizing | done (server/voice/state.py)
     turn_id: str = ""  # the student turn that is open or about to open
     section_index: int = 0  # 1-based current section ("Section 3 of 11"); 0 before the first
+    max_secs: float | None = None  # #15: this turn's limit; None = no limit shown
 
 
 class Caption(BaseModel):

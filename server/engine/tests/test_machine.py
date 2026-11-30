@@ -6,9 +6,11 @@ from pathlib import Path
 from contracts.verdict.verdict import FollowUp, JudgeResult, Verdict
 from server.engine.lines import LINES
 from server.engine.machine import (
+    FOLLOWUP_MAX_SECS,
     MAX_QUESTION_CHARS,
     Finish,
     JudgeInput,
+    Listen,
     SaveGap,
     Say,
     VivaMachine,
@@ -85,3 +87,14 @@ async def test_finish_now_twice_is_a_no_op():
     m.start()
     m.finish_now()
     assert m.finish_now() == []
+
+
+async def test_every_listen_has_a_turn_limit():
+    """#15: the browser counts down on every turn, so the server must enforce one on every turn."""
+    m = VivaMachine(PACK, Counting(), "hi", explain_max_secs=90)
+    listens = [a for a in m.start() if isinstance(a, Listen)]
+    for text in ("haan", "dobara", "ruko", "kuch galat jawab hai yeh"):
+        listens += [a for a in await m.on_turn(text) if isinstance(a, Listen)]
+    assert len(listens) == 5 and all(a.max_secs for a in listens)
+    assert listens[1].max_secs == 90  # the opener
+    assert listens[-1].max_secs == FOLLOWUP_MAX_SECS  # the follow-up after a wrong answer

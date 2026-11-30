@@ -161,14 +161,14 @@ export function Viva({ opts, chapter, onFinished, onExit, setMeter }: Props) {
           <button className={`iconbtn ${typing ? "on" : ""}`} title="Type instead" aria-label="Type instead" onClick={() => setTyping(!typing)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" strokeWidth="1.8"><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M7 10h1M11 10h1M15 10h1M8 14h8" /></svg>
           </button>
-          <Mic mode={mode} size={150} level={s.level} secondsLeft={listening ? s.turnSecondsLeft : undefined} onPress={press} />
+          <Mic mode={mode} size={150} level={s.level} secondsLeft={listening && s.turnSecondsLeft >= 0 ? s.turnSecondsLeft : undefined} onPress={press} />
           <button className="iconbtn" title="Repeat the question" aria-label="Repeat the question" onClick={() => v.textAnswer("dobara")}>
             <svg viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" strokeWidth="1.8" strokeLinecap="round"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4" /></svg>
           </button>
         </div>
         <div className="statetext">
           {s.notice}
-          {listening && ` · ${fmt(Math.max(0, s.turnSecondsLeft))} left`}
+          {listening && s.turnSecondsLeft >= 0 && ` · ${fmt(s.turnSecondsLeft)} left`}
         </div>
 
         {typing && (
