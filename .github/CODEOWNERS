@@ -15,6 +15,7 @@
 /server/voice/                  @aryaman144
 /server/engine/                 @aryaman144
 /web/src/voice/                 @aryaman144
+/web/public/voice/              @aryaman144
 /fakes/stt.py                   @aryaman144
 /fakes/tts.py                   @aryaman144
 /Dockerfile                     @aryaman144

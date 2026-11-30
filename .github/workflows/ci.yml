@@ -17,8 +17,21 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest -q -m "not live"
 
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22  # same as the Dockerfile's web stage
+      - run: npm ci
+      - run: npm run build  # tsc -b && vite build
+
   gate:
-    needs: checks
+    needs: [checks, web]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
