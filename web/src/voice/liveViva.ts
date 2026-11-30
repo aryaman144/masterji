@@ -21,6 +21,7 @@ const QUESTION_KINDS = new Set(["explain", "followup", "reteach"]); // the retea
 const NOTICE: Record<string, string> = {
   chapter_not_ready: "This chapter isn't ready yet.",
   stt_unavailable: "Masterji can't hear right now. Type your answer.",
+  session_moved: "This viva is open in another tab.",
 };
 
 export interface LiveOptions extends EngineOptions {
@@ -53,6 +54,7 @@ export class LiveViva {
   private listening = false;
   private speaking = false;
   private started = false;
+  private moved = false; // N1: another tab took this viva over
   private tapFinishAt: number | null = null;
   private turnStartedAt = 0;
   private clock = 0;
@@ -154,7 +156,7 @@ export class LiveViva {
     const ws = new WebSocket(`${proto}://${location.host}/api/voice/ws?${q}`);
     ws.binaryType = "arraybuffer";
     ws.onopen = () => this.startWhenAudible();
-    ws.onclose = () => { if (this.s.phase !== "report") this.set({ notice: "Connection lost. Reload to continue." }); };
+    ws.onclose = () => { if (this.s.phase !== "report" && !this.moved) this.set({ notice: "Connection lost. Reload to continue." }); };
     ws.onmessage = (e) => {
       if (typeof e.data === "string") return this.onEvent(JSON.parse(e.data) as ServerEvent);
       const g = new DataView(e.data as ArrayBuffer).getUint32(0);
@@ -224,6 +226,7 @@ export class LiveViva {
         this.closeAudio();
         break;
       case "error":
+        if (ev.code === "session_moved") this.moved = true;
         this.set({ notice: NOTICE[ev.code] ?? "Something went wrong. Reload to try again." });
         break;
     }

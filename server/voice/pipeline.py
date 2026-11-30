@@ -1,5 +1,6 @@
 import aiohttp
 from fastapi import WebSocket
+from loguru import logger
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPIWebsocketTransport
@@ -71,11 +72,21 @@ def build_worker(
             transport.output(),
         ]
     )
-    return PipelineWorker(
+    worker = PipelineWorker(
         pipeline,
         params=PipelineParams(
             audio_in_sample_rate=MIC_SAMPLE_RATE, audio_out_sample_rate=EXAMINER_SAMPLE_RATE
         ),
         enable_rtvi=False,
-        idle_timeout_secs=None,
+        # Backstop only (#1): the disconnect handler below is the normal way a viva ends.
+        idle_timeout_secs=settings.idle_timeout_secs,
     )
+
+    @transport.event_handler("on_client_disconnected")
+    async def _client_gone(_transport, _websocket):
+        # #1: without this the worker, its Sarvam and Deepgram sockets and its timers outlive
+        # the tab, and Sarvam reconnects every 40 s forever.
+        logger.info(f"client gone, ending session {session_id}")
+        await worker.cancel(reason="client disconnected")
+
+    return worker

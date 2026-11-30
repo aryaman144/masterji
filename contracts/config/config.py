@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     database_path: str = "var/masterji.sqlite"  # SQLite on the mounted volume
     judge_delay_ms: int = 0  # FakeGrader only: simulated LLM time (Task 7)
     session_cap_secs: float = 3600.0  # D51/D58: finish the current section, then end
+    idle_timeout_secs: float = 600.0  # #1 backstop: end a viva with no activity this long
     # Judge LLM (D59). Live judge only when the voice is live AND llm_api_key is set;
     # otherwise the FakeGrader's recorded verdicts are used.
     llm_provider: str = ""  # "groq" is the only one wired

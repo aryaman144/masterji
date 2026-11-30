@@ -18,6 +18,7 @@ from server.engine.pack import load_pack, with_terms
 from server.engine.store import GapStore
 from server.engine.types_provisional import VivaPack, load_pack_json
 from server.llm.keys import KeyPool
+from server.voice.live import LIVE
 from server.voice.pipeline import build_worker
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
@@ -133,6 +134,9 @@ async def voice_ws(ws: WebSocket):
             await ws.send_text(Error(code="chapter_not_ready", retryable=False).model_dump_json())
             await ws.close(code=1008)
             return
+        sid = params.session_id
+        if sid and store.session_student(sid) == params.student_id:
+            await LIVE.evict(sid)  # N1: the newest connection wins
         session_id, snapshot = resolve_session(store, params)
         store.start_session(session_id, params.student_id, params.chapter_id, params.talk_language)
         async with aiohttp.ClientSession() as http:
@@ -149,9 +153,13 @@ async def voice_ws(ws: WebSocket):
                 opener_writer=opener_writer,
                 reteach_writer=reteach_writer,
             )
-            runner = WorkerRunner(handle_sigint=False)
-            await runner.add_workers(worker)
-            await runner.run()
+            LIVE.add(session_id, worker, ws)
+            try:
+                runner = WorkerRunner(handle_sigint=False)
+                await runner.add_workers(worker)
+                await runner.run()
+            finally:
+                LIVE.release(session_id, worker)
     finally:
         for c in clients:
             await c.aclose()
