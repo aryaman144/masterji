@@ -537,6 +537,29 @@ select.sel:focus,input.inp:focus,textarea.inp:focus{border-color:var(--vast)}
   .toggles.row{flex-wrap:wrap;gap:12px 22px}
   .toggle{min-height:44px}
 
+
+  /* report card: stacked, each idea on two lines */
+  .rc-page{padding:12px 16px 20px}
+  .rc-head{grid-template-columns:auto 1fr;gap:10px 12px;padding:10px 14px}
+  .rc-crest{width:40px;height:40px}
+  .rc-title b{font-size:26px}
+  .rc-meta{grid-column:1 / -1;justify-content:start;gap:6px 18px;font-size:13px}
+  .rc-body{padding:12px 10px 14px;gap:16px}
+  .rc-th{display:none}
+  .rc-row{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 12px}
+  .rc-quote{grid-column:1 / -1;grid-row:2}
+  .rc-summary{padding-right:92px;min-height:84px}
+  .rc-stamp{width:84px;height:84px}
+  .rc-stamp span{font-size:19px}
+  .rc-grades{gap:8px}
+  .rc-grades div{padding:6px 8px;font-size:11px}
+  .rc-signrow{flex-wrap:wrap}
+  .rc-actions{flex-direction:column;align-items:stretch}
+  .rc-actions > .btn{width:100%}
+  .rc-fb{flex-wrap:wrap}
+}
+/* viva on phones, portrait or landscape */
+@media (max-width:760px), (orientation:landscape) and (max-height:500px){
   /* viva: progress strip, then question, words and mic; transcript below */
   .viva2{grid-template-columns:minmax(0,1fr);height:auto;padding:12px 16px 0;gap:14px}
   .v-outline{display:flex;gap:0}
@@ -563,26 +586,20 @@ select.sel:focus,input.inp:focus,textarea.inp:focus{border-color:var(--vast)}
   .v-panel{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
   .vp-log .v-log.copy{flex:none;max-height:46vh}
   .v-panel .linkbtn{min-height:44px}
-
-  /* report card: stacked, each idea on two lines */
-  .rc-page{padding:12px 16px 20px}
-  .rc-head{grid-template-columns:auto 1fr;gap:10px 12px;padding:10px 14px}
-  .rc-crest{width:40px;height:40px}
-  .rc-title b{font-size:26px}
-  .rc-meta{grid-column:1 / -1;justify-content:start;gap:6px 18px;font-size:13px}
-  .rc-body{padding:12px 10px 14px;gap:16px}
-  .rc-th{display:none}
-  .rc-row{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 12px}
-  .rc-quote{grid-column:1 / -1;grid-row:2}
-  .rc-summary{padding-right:92px;min-height:84px}
-  .rc-stamp{width:84px;height:84px}
-  .rc-stamp span{font-size:19px}
-  .rc-grades{gap:8px}
-  .rc-grades div{padding:6px 8px;font-size:11px}
-  .rc-signrow{flex-wrap:wrap}
-  .rc-actions{flex-direction:column;align-items:stretch}
-  .rc-actions > .btn{width:100%}
-  .rc-fb{flex-wrap:wrap}
+}
+/* phone landscape: words beside the mic, so neither is pushed off the short screen */
+@media (orientation:landscape) and (max-height:500px){
+  .viva2{padding-top:8px;gap:10px}
+  .v-stage{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:18px;align-items:center}
+  .v-stage > *{grid-column:1 / -1}
+  .v-stage > .v-words{grid-column:1;order:1}
+  .v-stage > .v-dock{grid-column:2;order:2}
+  .v-stage > .alert,.v-stage > .statetext,.v-stage > .typebox{order:3}
+  .v-question{font-size:clamp(18px,2.6vw,22px);margin:4px 0}
+  .v-words p{font-size:17px;min-height:44px;max-height:38vh;overflow-y:auto}
+  .v-dock{position:static;width:auto;margin:0;gap:22px;padding:0;background:none}
+  .v-dock .micwrap{--size:88px!important}
+  .v-stage .statetext{margin-top:2px}
 }
 @media (max-width:420px){
   .row2{grid-template-columns:1fr}
