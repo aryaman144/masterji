@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getFacets } from "../data/api";
 import type { Profile, Store } from "../store";
 import type { TalkLanguage } from "../mock/speech";
 import { MjMark } from "../components/MjMark";
@@ -17,6 +18,11 @@ export function Onboarding({ store, onDone }: { store: Store; onDone: (p: Profil
   const [name, setName] = useState("");
   const [klass, setKlass] = useState("Class 10");
   const [board, setBoard] = useState("CBSE");
+  // Board names come from the content DB (Rushil's mapping) so the catalogue can map them (D71).
+  const [boards, setBoards] = useState<string[]>(BOARDS);
+  useEffect(() => {
+    void getFacets().then((f) => f.boards.length && setBoards(f.boards.filter((b) => b !== "NCERT")));
+  }, []);
   const [medium, setMedium] = useState("English");
   const [talk, setTalk] = useState<TalkLanguage>("hinglish");
   const ok = consent && name.trim().length > 0;
@@ -77,7 +83,7 @@ export function Onboarding({ store, onDone }: { store: Store; onDone: (p: Profil
           </div>
           <div>
             <label className="f">Board</label>
-            <select className="sel" value={board} onChange={(e) => setBoard(e.target.value)}>{BOARDS.map((c) => <option key={c}>{c}</option>)}</select>
+            <select className="sel" value={board} onChange={(e) => setBoard(e.target.value)}>{boards.map((c) => <option key={c}>{c}</option>)}</select>
           </div>
           <div>
             <label className="f">Textbook medium</label>

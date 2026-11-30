@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
-import { LIFE_PROCESSES } from "./content/lifeProcesses";
+import { LIFE_PROCESSES, type Chapter } from "./content/lifeProcesses";
+import { getChapter } from "./data/api";
+import type { LiveOptions } from "./voice/liveViva";
 import type { EngineOptions, VivaState } from "./mock/engine";
 import { warmVoices } from "./mock/speech";
 import { load, resetAll, save, type Profile, type Store } from "./store";
@@ -41,6 +43,8 @@ export default function App() {
   const [subject, setSubject] = useState("Science");
   const [meter, setMeter] = useState<number | null>(null);
   const [runKey, setRunKey] = useState(0);
+  // The chapter picked in the picker (D71); the sample and quick runs always use the scripted demo.
+  const [chapter, setChapter] = useState<Chapter>(LIFE_PROCESSES);
 
   const update = (s: Store) => {
     setStore(s);
@@ -48,14 +52,18 @@ export default function App() {
   };
   const profile = sample ? SAMPLE_PROFILE : active;
   const progress = active ? store.progress[active.id] : undefined;
-  const startTopic = sample ? "5.3" : progress?.nextTopic && progress.nextTopic !== "done" ? progress.nextTopic : "5.3";
+  const live = !sample; // every real viva runs on the server, the whole chapter (D67, D69)
+  const shown = live ? chapter : LIFE_PROCESSES;
+  const startTopic = live
+    ? shown.topics[0]?.id ?? ""
+    : sample ? "5.3" : progress?.nextTopic && progress.nextTopic !== "done" ? progress.nextTopic : "5.3";
 
-  const opts: EngineOptions | null = useMemo(() => {
+  const opts: EngineOptions | LiveOptions | null = useMemo(() => {
     if (screen !== "viva" || !profile) return null;
-    return {
-      chapter: LIFE_PROCESSES,
+    const base: EngineOptions = {
+      chapter: shown,
       startTopic,
-      topicsPerSession: quick ? QUICK_SESSION : PER_SESSION,
+      topicsPerSession: live ? shown.topics.length : quick ? QUICK_SESSION : PER_SESSION,
       name: profile.name,
       talk: profile.talk,
       sample,
@@ -63,6 +71,7 @@ export default function App() {
       confirmEnabled: store.confirmEnabled,
       muted: store.muted,
     };
+    return live ? { ...base, chapterId: shown.id, studentId: profile.id } : base;
     // runKey forces a fresh engine per viva
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, runKey]);
@@ -70,16 +79,15 @@ export default function App() {
   const onFinished = useCallback(
     (s: VivaState) => {
       if (sample || !active) return;
-      const lastIdx = LIFE_PROCESSES.topics.findIndex((t) => t.id === s.topics[s.topics.length - 1].id);
-      const next = LIFE_PROCESSES.topics[lastIdx + 1]?.id ?? "done";
+      const next = "done"; // the live viva covers the whole chapter in one session (D67)
       const gaps = Object.values(s.ideas).filter((r) => r.state === "not_shown").map((r) => r.idea.label);
       const prev = store.progress[active.id];
       const today = new Date().toDateString();
       const days = prev ? (prev.lastDate === today ? prev.days : prev.days + 1) : 1;
-      update({ ...store, progress: { ...store.progress, [active.id]: { chapterId: LIFE_PROCESSES.id, nextTopic: next, gaps, days, lastDate: today } } });
+      update({ ...store, progress: { ...store.progress, [active.id]: { chapterId: chapter.id, nextTopic: next, gaps, days, lastDate: today } } });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sample, active, store],
+    [sample, active, store, chapter],
   );
 
   const goHome = () => {
@@ -104,7 +112,7 @@ export default function App() {
           )}
           <span className="wordmark" onClick={() => (screen === "home" ? setScreen("landing") : goHome())} title="Masterji"><Wordmark size={26} /></span>
         </span>
-        <span className="crumb">{screen === "viva" || screen === "cover" ? `${LIFE_PROCESSES.subject} · ${LIFE_PROCESSES.title}` : ""}</span>
+        <span className="crumb">{screen === "viva" || screen === "cover" ? `${shown.subject} · ${shown.title}` : ""}</span>
         <div className="tb-right">
           {meter !== null && <span className="meter"><i />{fmt(meter)}</span>}
           {profile && screen !== "onboarding" && (
@@ -139,13 +147,14 @@ export default function App() {
         />
       )}
       {screen === "subjects" && profile && <Subjects profile={profile} onPick={(sub) => { setSubject(sub); setScreen("picker"); }} />}
-      {screen === "picker" && profile && <ChapterPicker profile={profile} subject={subject} onBack={() => setScreen("subjects")} onOpen={() => setScreen("cover")} />}
+      {screen === "picker" && profile && <ChapterPicker profile={profile} subject={subject} onBack={() => setScreen("subjects")} onOpen={(id) => { void getChapter(id).then((c) => { if (c) { setChapter(c); setScreen("cover"); } }); }} />}
       {screen === "cover" && profile && (
         <Cover
-          chapter={LIFE_PROCESSES}
+          chapter={shown}
           profile={profile}
           startTopic={startTopic}
-          perSession={PER_SESSION}
+          perSession={live ? shown.topics.length : PER_SESSION}
+          live={live}
           muted={store.muted}
           confirmEnabled={store.confirmEnabled}
           onToggleMute={() => update({ ...store, muted: !store.muted })}
@@ -154,7 +163,7 @@ export default function App() {
         />
       )}
       {screen === "viva" && opts && (
-        <Viva key={runKey} opts={opts} chapter={LIFE_PROCESSES} onFinished={onFinished} onExit={goHome} setMeter={setMeter} />
+        <Viva key={runKey} opts={opts} chapter={shown} onFinished={onFinished} onExit={goHome} setMeter={setMeter} />
       )}
     </div>
   );

@@ -1,5 +1,10 @@
+import { useEffect, useState } from "react";
 import { SUBJECT_META } from "../content/lifeProcesses";
+import { getFacets } from "../data/api";
 import type { Profile } from "../store";
+
+const PALETTE = [["#034F46", "#FFFFEB"], ["#FF6C4C", "#1A1A1A"], ["#B07CD8", "#1A1A1A"], ["#1A1A1A", "#FFFFEB"], ["#FFA946", "#1A1A1A"], ["#D9433B", "#FFFFEB"]];
+type Card = (typeof SUBJECT_META)[number] & { ready: number | null };
 
 function Glyph({ kind, ink }: { kind: string; ink: string }) {
   const common = { fill: "none", stroke: ink, strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
@@ -42,7 +47,28 @@ function Glyph({ kind, ink }: { kind: string; ink: string }) {
   );
 }
 
+// Subjects with chapters for this class and medium, from the content DB (D71, D73: every subject).
+// With no content DB on the server, Shubhra's six cards show, and only Science opens the demo chapter.
 export function Subjects({ profile, onPick }: { profile: Profile; onPick: (subject: string) => void }) {
+  const [cards, setCards] = useState<Card[]>(SUBJECT_META.map((s) => ({ ...s, ready: null })));
+  const classLevel = parseInt(profile.klass.replace(/\D/g, ""), 10) || 10;
+  useEffect(() => {
+    let live = true;
+    void getFacets().then((f) => {
+      const rows = f.options.filter((o) => o.class === classLevel && o.medium === profile.medium && o.ready > 0);
+      if (!live || !rows.length) return;
+      setCards(
+        rows.map((o, n) => {
+          const meta = SUBJECT_META.find((m) => m.name === o.subject);
+          const [color, ink] = PALETTE[n % PALETTE.length];
+          return { ...(meta ?? { name: o.subject, hi: o.subject, books: o.subject, color, ink, glyph: o.subject[0] }), ready: o.ready };
+        }),
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [classLevel, profile.medium]);
   return (
     <div className="page wide">
       <div className="eyebrow">{profile.klass} · {profile.board} · {profile.medium} medium</div>
@@ -51,7 +77,7 @@ export function Subjects({ profile, onPick }: { profile: Profile; onPick: (subje
       </h1>
       <p className="muted" style={{ margin: "0 0 30px", fontSize: 17 }}>Pick the subject you studied, then the chapter.</p>
       <div className="subjgrid">
-        {SUBJECT_META.map((s, n) => (
+        {cards.map((s, n) => (
           <button key={s.name} className="subjcard" onClick={() => onPick(s.name)} style={{ ["--c" as string]: s.color, ["--ink" as string]: s.ink, animationDelay: `${n * 60}ms` }}>
             <span className="sc-cover">
               <span className="sc-spine" />
@@ -61,7 +87,7 @@ export function Subjects({ profile, onPick }: { profile: Profile; onPick: (subje
             <span className="sc-body">
               <b>{s.name}</b>
               <small>{s.books}</small>
-              <span className="sc-go">{s.name === "Science" ? "13 chapters · ready" : "Chapters ready in the full build"} →</span>
+              <span className="sc-go">{s.ready !== null ? `${s.ready} chapters · ready` : s.name === "Science" ? "Demo chapter · ready" : "Coming soon"} →</span>
             </span>
           </button>
         ))}

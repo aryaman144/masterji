@@ -11,9 +11,10 @@ interface Props {
   onToggleMute: () => void;
   onToggleConfirm: () => void;
   onBegin: () => void;
+  live?: boolean; // real viva on the server: whole chapter (D67), no "check the word" (D70)
 }
 
-export function Cover({ chapter, profile, startTopic, perSession, muted, confirmEnabled, onToggleMute, onToggleConfirm, onBegin }: Props) {
+export function Cover({ chapter, profile, startTopic, perSession, muted, confirmEnabled, onToggleMute, onToggleConfirm, onBegin, live = false }: Props) {
   const start = Math.max(0, chapter.topics.findIndex((t) => t.id === startTopic));
   const today = chapter.topics.slice(start, start + perSession).map((t) => t.id);
   const mins = today.length * 3;
@@ -78,10 +79,12 @@ export function Cover({ chapter, profile, startTopic, perSession, muted, confirm
               <span className={`sw ${muted ? "" : "on"}`} />
               <span>Masterji's voice</span>
             </div>
-            <div className="toggle" onClick={onToggleConfirm}>
-              <span className={`sw ${confirmEnabled ? "on" : ""}`} />
-              <span>"Check the word" step</span>
-            </div>
+            {!live && (
+              <div className="toggle" onClick={onToggleConfirm}>
+                <span className={`sw ${confirmEnabled ? "on" : ""}`} />
+                <span>"Check the word" step</span>
+              </div>
+            )}
           </div>
         </div>
       </div>

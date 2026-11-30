@@ -1,15 +1,16 @@
-// Screens talk to the viva only through this hook. Today it drives the scripted MockViva;
-// the real build swaps in Aryaman's WebSocket client (web/src/voice/) behind the same shape.
+// Screens talk to the viva only through this hook. The sample and quick runs drive the scripted
+// MockViva (client-only, D69); every real viva uses Aryaman's WebSocket client (web/src/voice/).
 import { useEffect, useRef, useState } from "react";
 import { MockViva, type EngineOptions, type VivaState } from "../mock/engine";
+import { LiveViva, type LiveOptions } from "../voice/liveViva";
 
-export function useViva(opts: EngineOptions | null) {
-  const ref = useRef<MockViva | null>(null);
+export function useViva(opts: EngineOptions | LiveOptions | null) {
+  const ref = useRef<MockViva | LiveViva | null>(null);
   const [state, setState] = useState<VivaState | null>(null);
 
   useEffect(() => {
     if (!opts) return;
-    const e = new MockViva(opts);
+    const e = opts.sample || !("chapterId" in opts) ? new MockViva(opts) : new LiveViva(opts);
     ref.current = e;
     const unsub = e.subscribe(setState);
     e.begin();

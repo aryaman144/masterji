@@ -1,64 +1,86 @@
-import { useState } from "react";
-import { SCIENCE_CHAPTERS, SUBJECT_META } from "../content/lifeProcesses";
+import { useEffect, useState } from "react";
+import { SUBJECT_META } from "../content/lifeProcesses";
+import { getCatalogue, type CatalogueRow } from "../data/api";
 import type { Profile } from "../store";
 
 interface Props {
   profile: Profile;
   subject: string;
   onBack: () => void;
-  onOpen: (chapterNumber: number) => void;
+  onOpen: (chapterId: string) => void;
 }
 
+const FALLBACK_META = { name: "", hi: "", books: "", color: "#034F46", ink: "#FFFFEB", glyph: "leaf" };
+
+// Chapters come from the content DB (Rushil's /api/data/catalogue, D71). Only `ready` chapters open;
+// with no content DB on the server, the built-in demo chapter is the one startable chapter.
 export function ChapterPicker({ profile, subject, onOpen }: Props) {
-  const [chapter, setChapter] = useState(5);
-  const meta = SUBJECT_META.find((m) => m.name === subject) ?? SUBJECT_META[0];
-  const chapters = subject === "Science" ? SCIENCE_CHAPTERS : [];
-  const sel = chapters.find((c) => c.number === chapter);
-  const runnable = subject === "Science" && chapter === 5;
+  const [rows, setRows] = useState<CatalogueRow[] | null>(null);
+  const [chapter, setChapter] = useState<string>("");
+  const meta = SUBJECT_META.find((m) => m.name === subject) ?? { ...FALLBACK_META, name: subject, hi: subject, books: subject };
+  const classLevel = parseInt(profile.klass.replace(/\D/g, ""), 10) || 10;
+
+  useEffect(() => {
+    let live = true;
+    void getCatalogue({ board: profile.board, classLevel, medium: profile.medium, subject }).then((r) => {
+      if (!live) return;
+      setRows(r);
+      setChapter((r.find((c) => c.availability === "ready") ?? r[0])?.chapter_id ?? "");
+    });
+    return () => {
+      live = false;
+    };
+  }, [profile.board, classLevel, profile.medium, subject]);
+
+  const chapters = rows ?? [];
+  const sel = chapters.find((c) => c.chapter_id === chapter);
+  const runnable = sel?.availability === "ready";
 
   return (
     <div className="page wide">
       <div className="chhead">
         <span className="chbadge" style={{ background: meta.color, color: meta.ink }}>{meta.hi}</span>
         <div>
-          <div className="eyebrow">{profile.klass} · {profile.board} · {meta.books}</div>
+          <div className="eyebrow">{profile.klass} · {profile.board} · {sel?.book_title ?? meta.books}</div>
           <h1 className="h2" style={{ fontSize: 48, margin: "4px 0 0" }}>
             {subject}: which <em>chapter?</em>
           </h1>
         </div>
       </div>
 
-      {chapters.length > 0 ? (
+      {rows === null ? (
+        <p className="muted" style={{ marginTop: 26 }}>Loading chapters…</p>
+      ) : chapters.length > 0 ? (
         <>
           <div style={{ maxWidth: 460, marginTop: 18 }}>
             <label className="f">Chapter</label>
-            <select className="sel" value={chapter} onChange={(e) => setChapter(Number(e.target.value))}>
-              {chapters.map((c) => <option key={c.number} value={c.number}>{c.number}. {c.title}</option>)}
+            <select className="sel" value={chapter} onChange={(e) => setChapter(e.target.value)}>
+              {chapters.map((c) => <option key={c.chapter_id} value={c.chapter_id}>{c.chapter_no}. {c.chapter_title}</option>)}
             </select>
           </div>
           <div className="chlist" style={{ marginTop: 22 }}>
             {chapters.map((c) => (
-              <button key={c.number} className={`ch ${c.number === chapter ? "sel2" : ""}`} onClick={() => setChapter(c.number)}>
-                <span className="n">{c.number}</span>
+              <button key={c.chapter_id} className={`ch ${c.chapter_id === chapter ? "sel2" : ""}`} onClick={() => setChapter(c.chapter_id)}>
+                <span className="n">{c.chapter_no}</span>
                 <span>
-                  <h5>{c.title}</h5>
-                  <p>{c.topics} topics</p>
+                  <h5>{c.chapter_title}</h5>
+                  <p>{c.sections} topics</p>
                 </span>
-                <span className={`pill ${c.state === "ready" ? "ready" : "prep"}`}>{c.state === "ready" ? "Ready" : "Preparing…"}</span>
+                <span className={`pill ${c.availability === "ready" ? "ready" : "prep"}`}>{c.availability === "ready" ? "Ready" : "Coming soon"}</span>
               </button>
             ))}
           </div>
           <div style={{ marginTop: 24, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
             <button className="btn" disabled={!runnable} onClick={() => onOpen(chapter)}>
-              Open {sel?.title ?? "chapter"}
+              Open {sel?.chapter_title ?? "chapter"}
             </button>
-            {!runnable && <span className="muted small">In this mock only Life Processes runs. The full build prepares every chapter.</span>}
+            {sel && !runnable && <span className="muted small">This chapter is coming soon. Pick one marked Ready.</span>}
           </div>
         </>
       ) : (
         <div className="card" style={{ marginTop: 26, maxWidth: 760 }}>
-          <b>{subject} chapters load from the content database in the full build.</b>
-          <p className="muted" style={{ margin: "6px 0 0" }}>This mock runs Science, Chapter 5, Life Processes. Go back and pick Science to try it.</p>
+          <b>No {subject} chapters for {profile.klass} yet.</b>
+          <p className="muted" style={{ margin: "6px 0 0" }}>Go back and pick another subject.</p>
         </div>
       )}
     </div>
