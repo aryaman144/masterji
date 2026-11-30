@@ -1,0 +1,26 @@
+{
+  "figtree": {
+    "css": "https://fonts.googleapis.com/css2?family=Figtree:wght@400..700&display=swap",
+    "file": "https://fonts.gstatic.com/s/figtree/v9/_Xms-HUzqDCFdgfMm4S9DQ.woff2",
+    "bytes": 20156,
+    "subset": "latin"
+  },
+  "eb": {
+    "css": "https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400..500&display=swap",
+    "file": "https://fonts.gstatic.com/s/ebgaramond/v33/SlGUmQSNjdsmc35JDF1K5GR1SDk.woff2",
+    "bytes": 44336,
+    "subset": "latin"
+  },
+  "eb-italic": {
+    "css": "https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@1,400..500&display=swap",
+    "file": "https://fonts.gstatic.com/s/ebgaramond/v33/SlGWmQSNjdsmc35JDF1K5GRweDs1Zw.woff2",
+    "bytes": 47940,
+    "subset": "latin"
+  },
+  "hindi": {
+    "css": "https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400..700&display=swap",
+    "file": "https://fonts.gstatic.com/s/notosansdevanagari/v33/TuG7UUFzXI5FBtUq5a8bjKYTZjtRU6Sgv3NaV_SNmI0b8QQCQmHN5TV_9qo.woff2",
+    "bytes": 120056,
+    "subset": "devanagari"
+  }
+}
